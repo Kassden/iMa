@@ -198,41 +198,195 @@ def lifecycle_worker(request, workload, threads):
         _REQUEST.reset(token)
 
 
+def _resolve_paired_baseline(campaign_dir: Path, request, result, *, parent_dataset_id: str,
+                             parent_manifest: dict, candidate_definition_ids: set[str],
+                             contract: dict) -> dict | None:
+    """Find a strictly contract-matched completed baseline trial in the campaign ledger."""
+    ledger_path = campaign_dir / "ledger.sqlite"
+    if not ledger_path.is_file():
+        return None
+    from .research_store import ResearchLedger
+    ledger = ResearchLedger(ledger_path)
+    completed = [row for row in ledger.terminal_results()
+                 if row.get("status") == "completed" and row.get("attempt_id") != request.attempt_id]
+    if not completed:
+        return None
+
+    parent_ids = set(getattr(request.recipe, "parent_trial_ids", ()) or ())
+    parent_catalog = parent_manifest.get("predictor_catalog", {})
+    parent_comparison = parent_manifest.get("comparison_contract", {})
+
+    def build_baseline(row):
+        row_result = row.get("result") or {}
+        row_lineage = row_result.get("lineage") or {}
+        score = row_result.get("objective_value")
+        if score is None or row_result.get("objective_name") != result.objective_name:
+            return None
+        if (row_lineage.get("protocol_hash") != contract["protocol_hash"]
+                or row_lineage.get("evaluation_population_hash") != contract["score_population_sha256"]
+                or row_lineage.get("probability_basis") != contract["probability_basis"]):
+            return None
+        payload = row.get("payload") or {}
+        recipe_data = payload.get("recipe") or {}
+        row_model_kind = (recipe_data.get("model") or {}).get("kind", "unknown")
+        row_target_kind = (recipe_data.get("target") or {}).get("kind")
+        if row_target_kind != contract["target_contract"]:
+            return None
+        # Exclude rows that already contain the candidate definitions under test.
+        raw_def_ids = row_lineage.get("feature_definition_ids")
+        if raw_def_ids:
+            try:
+                parsed = set(json.loads(raw_def_ids)) if isinstance(raw_def_ids, str) else set(raw_def_ids)
+                if parsed & candidate_definition_ids:
+                    return None
+            except ValueError:
+                pass
+        if recipe_data.get("feature_definitions"):
+            return None
+        extra_used = set(recipe_data.get("extra_numeric_features") or ())
+        baseline_def_ids = sorted({
+            meta["definition_id"] for col, meta in parent_catalog.items()
+            if col in extra_used and meta.get("definition_id")
+        })
+        baseline_contract = {
+            "comparison_contract_id": parent_manifest["comparison_contract_id"],
+            "target_contract": row_target_kind,
+            "evaluation_population_id": row_lineage["evaluation_population_id"],
+            "declared_evaluation_population_id": row_lineage.get("declared_evaluation_population_id",
+                                                                 parent_manifest["evaluation_population_id"]),
+            "protocol_id": parent_comparison["protocol_id"],
+            "protocol_hash": row_lineage["protocol_hash"],
+            "score_population_sha256": row_lineage["evaluation_population_hash"],
+            "metric": row_result["objective_name"],
+            "direction": contract["direction"],
+            "probability_basis": row_lineage["probability_basis"],
+        }
+        from .research_specs import PipelineRecipe
+        try:
+            recipe_hash = PipelineRecipe.model_validate(recipe_data).recipe_hash()
+        except Exception:
+            recipe_hash = row.get("attempt_id", "baseline")
+        return {
+            "attempt_id": row["attempt_id"],
+            "model_id": f"{row_model_kind}:{recipe_hash}",
+            "dataset_id": parent_dataset_id,
+            "definition_ids": baseline_def_ids,
+            "score": float(score),
+            "comparison_contract": baseline_contract,
+            "_same_model": row_model_kind == request.recipe.model.kind,
+            "_is_parent": row["attempt_id"] in parent_ids,
+        }
+
+    candidates = [b for row in completed if (b := build_baseline(row)) is not None]
+    if not candidates:
+        return None
+    # Prefer declared parent, then same model family, then best score on the matched contract.
+    candidates.sort(key=lambda item: (not item["_is_parent"], not item["_same_model"], item["score"]))
+    chosen = dict(candidates[0])
+    chosen.pop("_same_model", None)
+    chosen.pop("_is_parent", None)
+    return chosen
+
+
 def link_feature_outcome(request, result):
-    """Attach actual model feedback to the build's comparison-scoped catalog."""
-    manifest_path = Path(request.dataset_path).parent/"manifest.json"
+    """Attach actual model feedback (including paired baseline when available) to the build catalog."""
+    manifest_path = Path(request.dataset_path).parent / "manifest.json"
     if not manifest_path.exists():
         return None
-    manifest = _json(manifest_path)
-    build_id = manifest.get("feature_build_id")
+    parent_or_exec_manifest = _json(manifest_path)
+    campaign_dir = request.output_dir.parent.parent
+    build_id = parent_or_exec_manifest.get("feature_build_id")
+    registry_root = manifest_path.parent.parent.parent
+    manifest = parent_or_exec_manifest
+    parent_manifest = parent_or_exec_manifest
+
+    # Inline feature_definitions publish a candidate build receipt under campaign_dir/feature-builds/
+    # even when the execution request points at the parent dataset path.
+    if not build_id and request.recipe.feature_definitions:
+        candidate_path = campaign_dir / "feature-builds" / (request.recipe.recipe_hash() + ".json")
+        if candidate_path.is_file():
+            candidate = _json(candidate_path)
+            build_id = candidate.get("build_id")
+            if candidate.get("dataset_id"):
+                candidate_manifest_path = registry_root / "datasets" / candidate["dataset_id"] / "manifest.json"
+                if candidate_manifest_path.is_file():
+                    manifest = _json(candidate_manifest_path)
     if not build_id:
         return None
-    registry_root = manifest_path.parent.parent.parent
+
     from .feature_lifecycle import FeatureLifecycle, record_model_outcome
-    receipt = FeatureLifecycle(registry_root).receipt(build_id)
+    lifecycle = FeatureLifecycle(registry_root)
+    receipt = lifecycle.receipt(build_id)
+    if manifest.get("dataset_id") != receipt.get("dataset_id") and receipt.get("dataset_id"):
+        candidate_manifest_path = registry_root / "datasets" / receipt["dataset_id"] / "manifest.json"
+        if candidate_manifest_path.is_file():
+            manifest = _json(candidate_manifest_path)
+
     used = set(request.recipe.extra_numeric_features or ())
-    definition_ids = sorted({row["definition_id"] for name, row in manifest["predictor_catalog"].items()
-                             if name in used and row.get("definition_id")})
-    result.lineage.update(feature_build_id=build_id,
+    inline_names = {
+        (d["name"] if isinstance(d, dict) else d.name)
+        for d in (request.recipe.feature_definitions or ())
+        if (isinstance(d, dict) and d.get("name")) or getattr(d, "name", None)
+    }
+    effective_names = used | inline_names
+    definition_ids = sorted({
+        row["definition_id"]
+        for name, row in manifest["predictor_catalog"].items()
+        if name in effective_names and row.get("definition_id")
+    })
+    if not definition_ids and manifest.get("feature_definition_ids"):
+        definition_ids = sorted(set(manifest["feature_definition_ids"]))
+    result.lineage.update(
+        feature_build_id=build_id,
         feature_build_run_id=receipt["tracking"].get("run_id") or "tracking_pending",
-        feature_definition_ids=json.dumps(definition_ids))
+        feature_definition_ids=json.dumps(definition_ids),
+    )
     if not definition_ids:
         return None
+
     lineage = result.lineage
-    contract = {"comparison_contract_id": manifest["comparison_contract_id"],
+    contract = {
+        "comparison_contract_id": manifest["comparison_contract_id"],
         "target_contract": request.recipe.target.kind,
         "evaluation_population_id": lineage["evaluation_population_id"],
         "declared_evaluation_population_id": lineage["declared_evaluation_population_id"],
-        "protocol_id": manifest["comparison_contract"]["protocol_id"], "protocol_hash": lineage["protocol_hash"],
+        "protocol_id": manifest["comparison_contract"]["protocol_id"],
+        "protocol_hash": lineage["protocol_hash"],
         "score_population_sha256": lineage["evaluation_population_hash"],
-        "metric": result.objective_name, "direction": "minimize", "probability_basis": lineage["probability_basis"]}
-    outcome = {"attempt_id": request.attempt_id, "model_id": request.recipe.model.kind+":"+request.recipe.recipe_hash(),
-               "dataset_id": manifest["dataset_id"], "definition_ids": definition_ids,
-               "score": result.objective_value, "comparison_contract": contract}
-    report = record_model_outcome(registry_root, build_id, outcome)
+        "metric": result.objective_name,
+        "direction": "minimize",
+        "probability_basis": lineage["probability_basis"],
+    }
+    outcome = {
+        "attempt_id": request.attempt_id,
+        "model_id": request.recipe.model.kind + ":" + request.recipe.recipe_hash(),
+        "dataset_id": manifest["dataset_id"],
+        "definition_ids": definition_ids,
+        "score": result.objective_value,
+        "comparison_contract": contract,
+    }
+    parent_dataset_id = receipt["spec"]["parent_dataset_id"]
+    if parent_manifest.get("dataset_id") != parent_dataset_id:
+        p_path = Path(receipt["parent_manifest_path"])
+        if p_path.is_file():
+            parent_manifest = _json(p_path)
+    baseline = _resolve_paired_baseline(
+        campaign_dir, request, result,
+        parent_dataset_id=parent_dataset_id,
+        parent_manifest=parent_manifest,
+        candidate_definition_ids=set(definition_ids),
+        contract=contract,
+    )
+    report = record_model_outcome(registry_root, build_id, outcome, baseline=baseline)
+    if report.get("paired"):
+        result.lineage.update(
+            feature_outcome_paired=True,
+            feature_baseline_attempt_id=baseline["attempt_id"],
+            feature_paired_improvement=report.get("improvement"),
+        )
     from .research_controller import _write_json_atomic
-    _write_json_atomic(request.output_dir/"feature-build-outcome.json", report)
-    result.artifacts["feature_build_outcome"] = str(request.output_dir/"feature-build-outcome.json")
+    _write_json_atomic(request.output_dir / "feature-build-outcome.json", report)
+    result.artifacts["feature_build_outcome"] = str(request.output_dir / "feature-build-outcome.json")
     return report
 
 
