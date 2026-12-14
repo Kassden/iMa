@@ -239,6 +239,24 @@ class ScientistToolContext:
         max_new = self.limits.get("max_new_programs")
         if max_new is not None and len(parsed.programs) > max_new:
             errors.append({"path": ["programs"], "message": f"Exceeds max_new_programs={max_new}"})
+        from .feature_sets import FEATURE_SCHEMAS
+        for idx, prog in enumerate(parsed.programs):
+            recipe = prog.recipe
+            if recipe.feature_definitions:
+                schema_obj = FEATURE_SCHEMAS.get(recipe.feature_schema)
+                available = set(schema_obj.numeric) if schema_obj is not None else set()
+                available.update(recipe.extra_numeric_features or ())
+                for d_idx, feat_def in enumerate(recipe.feature_definitions):
+                    refs = feat_def.get("input_refs", ()) if isinstance(feat_def, dict) else feat_def.input_refs
+                    missing = [r for r in refs if r not in available]
+                    if missing:
+                        errors.append({
+                            "path": ["programs", idx, "recipe", "feature_definitions", d_idx, "input_refs"],
+                            "message": f"Inputs {missing} are not in feature_schema={recipe.feature_schema!r} or extra_numeric_features",
+                        })
+                    name = feat_def.get("name") if isinstance(feat_def, dict) else feat_def.name
+                    if name:
+                        available.add(name)
         if errors:
             return {"valid": False, "errors": errors}
         return {"valid": True, "program_count": len(parsed.programs), "trial_budget": parsed.trial_budget}
