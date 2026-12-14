@@ -98,7 +98,7 @@ def test_closed_self_learning_loop_two_cycles_with_feature_merit_and_rejection(t
     # Execute Cycle 1 trial with linked feature build + paired baseline outcome.
     candidate = build_feature_candidate(dataset_path, parent_dir / "manifest.json", registry.root, definitions=[feat_def])
     (campaign_dir / "feature-builds" / f"{inline_recipe.recipe_hash()}.json").write_text(
-        json.dumps({"build_id": candidate["feature_build_id"], "dataset_id": candidate["dataset_id"]})
+        json.dumps(candidate)
     )
     rec1 = ledger.reserve_attempt("sig-c1", {"program_id": "P1_weight_ratio", "recipe": inline_recipe.model_dump(mode="json")})
     req1 = RecipeExecutionRequest(rec1.attempt_id, "P1_weight_ratio", 0, inline_recipe, dataset_path, campaign_dir / "trials" / rec1.attempt_id, protocol)

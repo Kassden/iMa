@@ -63,7 +63,7 @@ def test_inline_feature_definition_links_build_id_and_paired_baseline(tmp_path):
         "blend": {"kind": "none"},
     })
     (campaign_dir / "feature-builds" / f"{inline_recipe.recipe_hash()}.json").write_text(
-        json.dumps({"build_id": candidate["feature_build_id"], "dataset_id": candidate["dataset_id"]})
+        json.dumps(candidate)
     )
 
     # 3. Execute inline trial pointing at the PARENT dataset path (the exact F04 scenario).

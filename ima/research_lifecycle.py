@@ -306,7 +306,7 @@ def link_feature_outcome(request, result):
         candidate_path = campaign_dir / "feature-builds" / (request.recipe.recipe_hash() + ".json")
         if candidate_path.is_file():
             candidate = _json(candidate_path)
-            build_id = candidate.get("build_id")
+            build_id = candidate.get("feature_build_id") or candidate.get("build_id")
             if candidate.get("dataset_id"):
                 candidate_manifest_path = registry_root / "datasets" / candidate["dataset_id"] / "manifest.json"
                 if candidate_manifest_path.is_file():
