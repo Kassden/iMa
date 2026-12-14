@@ -235,6 +235,13 @@ def plan_decision(evidence: dict, config) -> dict:
               "max_new_programs": config.max_new_programs_per_decision,
               "max_pending_programs": config.max_pending_programs}
     if config.planner_mode == "external":
+        if getattr(config, "research_policy", None) == "self_learning_v2":
+            from .belief_ledger import refresh_belief_ledger
+            refresh_belief_ledger(
+                Path(config.campaign_dir),
+                dataset_path=config.dataset_path,
+                registry_root=config.dataset_registry_path,
+            )
         return _external_decision(evidence, config)
     if config.planner_mode == "fixture":
         budget = min(config.proposal_batch_size, 5)
@@ -275,6 +282,17 @@ def plan_decision(evidence: dict, config) -> dict:
             raise ValueError("Planner call cost is unknown; further paid calls are frozen")
     remote = replace(remote, response_observer=observe, transport_observer=observe_transport,
                      absolute_deadline_seconds=config.planner_timeout_seconds)
+    if getattr(config, "research_policy", None) == "self_learning_v2":
+        from .openrouter_orchestrator import run_scientist_decision
+        from .research_planner_tools import ScientistToolContext
+        tool_context = ScientistToolContext(
+            Path(config.campaign_dir),
+            dataset_path=config.dataset_path,
+            registry_root=config.dataset_registry_path,
+            evidence_bundle=evidence,
+            limits=limits,
+        )
+        return run_scientist_decision(evidence, limits, remote, tool_context=tool_context)
     return choose_research_decision(evidence, limits, remote)
 
 
@@ -1652,6 +1670,16 @@ def run_expansion_campaign(config):
                         tracking_errors.append(str(exc))
                     terminal_since_plan += 1
                     material_change = observe_material_result(result, payload['recipe'], best_values) or material_change
+                    if getattr(config, "research_policy", None) == "self_learning_v2":
+                        try:
+                            from .belief_ledger import refresh_belief_ledger
+                            refresh_belief_ledger(
+                                directory,
+                                dataset_path=config.dataset_path,
+                                registry_root=config.dataset_registry_path,
+                            )
+                        except Exception as exc:
+                            tracking_errors.append(f"belief_ledger:{exc}")
 
                 for attempt in list(feedback_queue):
                     if now<feedback_retry.get(attempt,0):continue
@@ -2162,6 +2190,12 @@ def run_expansion_campaign(config):
                         "load_one_minute_percent":100*psutil.getloadavg()[0]/(psutil.cpu_count() or 1),
                         "available_ram_gib":host.available/1024**3,"cgroup":cgroup}}
                 core._write_json_atomic(directory/"status.json",status)
+                if getattr(config, "research_policy", None) == "self_learning_v2":
+                    try:
+                        from .research_health import write_semantic_health
+                        write_semantic_health(directory, status=status)
+                    except Exception:
+                        pass
                 if now-last_snapshot>=30:
                     discipline = lifecycle_snapshot(directory,search,retired,
                         remaining_capacity=capacity,references=references)
