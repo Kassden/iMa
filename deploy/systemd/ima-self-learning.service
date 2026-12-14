@@ -1,0 +1,38 @@
+[Unit]
+Description=iMa self-learning-v2 closed-loop ML research controller
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Restart=on-failure
+RestartSec=60
+TimeoutStopSec=30
+KillMode=control-group
+UMask=0077
+LimitCORE=0
+Slice=ima-research.slice
+MemoryMax=100000000000
+CPUQuota=2600%
+TasksMax=256
+RuntimeMaxSec=infinity
+Environment="PYTHONDONTWRITEBYTECODE=1"
+Environment="OPENBLAS_NUM_THREADS=1"
+Environment="OMP_NUM_THREADS=1"
+Environment="MKL_NUM_THREADS=1"
+Environment="IMA_STORAGE_ROOT=/home/imaopt/research-v2/storage-control"
+Environment="PYTHONPATH=/home/imaopt/research-v2/releases/self-learning-v2-current:/home/imaopt/research-v2/feature-dependencies/featuretools-1.31.0-py312-20261029-r3:/home/imaopt/research-v2/feature-dependencies/feature-engine-1.9.4-py312-20261030"
+ExecStart=/home/imaopt/research-v2/canaries/builder-runtime-20261028/venv/bin/python -B -m scripts.run_self_learning_campaign \
+  --campaign-dir /home/imaopt/research-v2/campaigns/self-learning-v2 \
+  --dataset /home/imaopt/research-v2/campaigns/self-learning-v2/current-dataset.parquet \
+  --dataset-registry /home/imaopt/research-v2/canaries/phase72-strict-dataset-20261029-9edf04466f1d \
+  --official-snapshot /home/imaopt/research-v2/canaries/builder-runtime-20261028/phase41-fullcorpus-followup-434b704-20261028-r1/snapshots/snapshot-434b704-fullcorpus \
+  --mlflow-uri http://100.95.24.121:5000 \
+  --openrouter-key-file /home/imaopt/.config/imaopt/openrouter.env \
+  --planner-mode openrouter \
+  --model deepseek/deepseek-v4.1-flash \
+  --reasoning-effort medium \
+  --max-total-cost-usd 10.0 \
+  --require-tailscale
+
+[Install]
+WantedBy=default.target
