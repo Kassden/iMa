@@ -34,7 +34,8 @@ ima-optimize = "scripts.optimize:main"
 
 [project.optional-dependencies]
 acquisition = [
-  "scrapy>=2.13,<3",
+  "scrapy==2.19.0",
+  "queuelib==1.10.0",
   "pypdf>=6,<7",
 ]
 features = [
