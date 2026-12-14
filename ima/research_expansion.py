@@ -2394,6 +2394,17 @@ def _planner_spend(directory,*,reserved_decision_ids=(),fallback_decisions=(),in
         payload = core._read_json(path)
         cost = normalize_openrouter_usage(payload.get("response"))["total_cost_usd"]
         receipts.setdefault(decision_id,{})[path.stem] = cost if cost is not None and math.isfinite(cost) else None
+    supplements_dir = directory / "planner-billing-supplements"
+    if supplements_dir.is_dir():
+        for path in supplements_dir.glob("D*-*.json"):
+            decision_id = path.stem.rsplit("-", 1)[0]
+            existing = receipts.get(decision_id, {}).get(path.stem)
+            if existing is not None:
+                continue  # Never overwrite or double-count an already-costed physical receipt.
+            payload = core._read_json(path)
+            cost = normalize_openrouter_usage(payload.get("response"))["total_cost_usd"]
+            if cost is not None and math.isfinite(cost):
+                receipts.setdefault(decision_id, {})[path.stem] = cost
     transport = {}
     for path in (directory/"planner-transport").glob("D*-*.json"):
         decision_id = path.stem.rsplit("-",1)[0]
@@ -2492,12 +2503,22 @@ def _planner_spend(directory,*,reserved_decision_ids=(),fallback_decisions=(),in
     for identifier in reserved_decision_ids:
         if not isinstance(identifier,str) or not identifier.strip():raise ValueError('Explicit reserved decision identity required')
         costs.setdefault(identifier,[None])
-    unresolved = sorted(key for key,values in costs.items() if None in values)
+    resolved_by_operator = set()
+    resolutions_dir = directory / "planner-billing-resolutions"
+    if resolutions_dir.is_dir():
+        for path in resolutions_dir.glob("D*.json"):
+            rec = core._read_json(path)
+            if isinstance(rec, dict) and rec.get("decision_id") == path.stem and rec.get("resolution_type") in {
+                "operator_accepted_unknown_cost", "confirmed_zero_charge"
+            }:
+                resolved_by_operator.add(path.stem)
+    unresolved = sorted(key for key,values in costs.items() if None in values and key not in resolved_by_operator)
     values = [value for row in costs.values() for value in row]
-    unknown = any(value is None for value in values)
+    unknown = bool(unresolved)
     known = sum(value for value in values if value is not None)
     return {"total_cost_usd":None if unknown else known,"known_spend_usd":known,"spend_unknown":unknown,
-            "unresolved_decision_ids":unresolved,"not_dispatched_decision_ids":sorted(unsent)}
+            "unresolved_decision_ids":unresolved,"operator_resolved_decision_ids":sorted(resolved_by_operator),
+            "not_dispatched_decision_ids":sorted(unsent)}
 
 
 def _unsent_failure_streak(directory):
