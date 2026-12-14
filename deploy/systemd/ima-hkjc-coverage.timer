@@ -1,9 +1,10 @@
 [Unit]
-Description=Refresh iMa official source gap ledger every five minutes
+Description=Daily metadata reconciliation guard for HKJC coverage
 
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec=5min
+OnCalendar=daily
+RandomizedDelaySec=5min
 Persistent=true
 Unit=ima-hkjc-coverage.service
 
