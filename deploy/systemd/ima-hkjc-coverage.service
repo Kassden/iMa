@@ -1,11 +1,17 @@
 [Unit]
-Description=iMa read-only official HKJC acquisition coverage audit
+Description=iMa incremental read-only HKJC acquisition coverage audit
 
 [Service]
 Type=oneshot
-WorkingDirectory=/home/imaopt/acquisition/hkjc-20261002/coverage-release-r3
-ExecStart=/home/imaopt/acquisition/hkjc-20261002/venv-r16/bin/python -m scripts.audit_official_coverage --corpus /home/imaopt/acquisition/hkjc-20261002/corpus --reparse-cached --output /home/imaopt/acquisition/hkjc-20261002/coverage.json
-CPUQuota=50%
-MemoryMax=1G
+WorkingDirectory=/home/imaopt/acquisition/hkjc-20261002/coverage-current
+Environment=PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+ExecStartPre=/usr/bin/sleep 2
+ExecStart=/home/imaopt/acquisition/hkjc-20261002/venv-r16/bin/python -m scripts.audit_official_coverage --corpus /home/imaopt/acquisition/hkjc-20261002/corpus --reparse-cached --output /home/imaopt/acquisition/hkjc-20261002/coverage.json --cache /home/imaopt/acquisition/hkjc-20261002/coverage-state/cache.sqlite --stats-output /home/imaopt/acquisition/hkjc-20261002/coverage-state/last-run.json --workers 4
+CPUQuota=400%
+MemoryHigh=1G
+MemoryMax=2G
+MemorySwapMax=0
+TimeoutStartSec=45min
+TasksMax=32
 NoNewPrivileges=true
 UMask=0077

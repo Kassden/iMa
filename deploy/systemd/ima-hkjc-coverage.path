@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh HKJC coverage after captured source changes
+
+[Path]
+PathChanged=/home/imaopt/acquisition/hkjc-20261002/corpus/documents
+PathChanged=/home/imaopt/acquisition/hkjc-20261002/corpus/raw
+Unit=ima-hkjc-coverage.service
+
+[Install]
+WantedBy=default.target
