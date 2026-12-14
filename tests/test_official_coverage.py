@@ -48,3 +48,13 @@ class CoverageTests(unittest.TestCase):
     def test_racing_season_boundary(self):
         self.assertEqual(season("2026-08-31"), "2025-2026")
         self.assertEqual(season("2026-09-01"), "2026-2027")
+
+    def test_superseded_bad_event_does_not_break_current_coverage(self):
+        old = self.page(1, 0, "2026-10-01")
+        old["events"][0]["event_date"] = "invalid"
+        current = self.page(1, 0, "2026-10-02")
+        self.assertEqual(audit([old, current])["daily_streams"][0]["rows"], 1)
+        with self.assertRaises(ValueError):
+            audit([old])
+        old["events"] = None
+        self.assertEqual(audit([old, current])["daily_streams"][0]["rows"], 1)

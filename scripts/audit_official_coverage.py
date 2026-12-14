@@ -5,6 +5,10 @@ import argparse
 import gzip
 import hashlib
 import json
+import functools
+import resource
+import sys
+import time
 from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
@@ -35,23 +39,38 @@ def observed_race_numbers(response, race):
     return sorted(numbers)
 
 
+def load_document(root, path, *, reparse=False):
+    document = json.loads(Path(path).read_text())
+    if reparse:
+        url = canonical_url(document["source_url"])
+        if not url:
+            raise ValueError(f"Nonofficial corpus source: {path}")
+        raw = Path(root) / "raw" / f"{document['body_hash']}.html.gz"
+        with gzip.open(raw, "rb") as stream:
+            body = stream.read()
+        if hashlib.sha256(body).hexdigest() != document["body_hash"]:
+            raise ValueError(f"Corrupt raw blob: {raw}")
+        response = HtmlResponse(url, body=body, encoding="utf8")
+        document.update(parse_document(response))
+        if document.get("status") == "fetched_parsed" and document.get("race"):
+            document["observed_race_numbers"] = observed_race_numbers(response, document["race"])
+    return document
+
+
 def load_documents(roots, reparse=False):
     for root in roots:
-        for path in (root / "documents").glob("*.json"):
-            document = json.loads(path.read_text())
-            if reparse:
-                url = canonical_url(document["source_url"])
-                if not url:
-                    raise ValueError(f"Nonofficial corpus source: {path}")
-                raw = root / "raw" / f"{document['body_hash']}.html.gz"
-                body = gzip.open(raw, "rb").read()
-                if hashlib.sha256(body).hexdigest() != document["body_hash"]:
-                    raise ValueError(f"Corrupt raw blob: {raw}")
-                response = HtmlResponse(url, body=body, encoding="utf8")
-                document.update(parse_document(response))
-                if document.get("status") == "fetched_parsed" and document.get("race"):
-                    document["observed_race_numbers"] = observed_race_numbers(response, document["race"])
-            yield document
+        for path in sorted((root / "documents").glob("*.json")):
+            yield load_document(root, path, reparse=reparse)
+
+
+def document_dependencies(root, document):
+    """Raw blob metadata invalidates cached summaries even without a new document."""
+    digest = document.get("body_hash")
+    if digest:
+        if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ValueError("Invalid corpus body hash")
+        return [Path(root) / "raw" / f"{digest}.html.gz"]
+    return []
 
 
 def season(date):
@@ -60,7 +79,37 @@ def season(date):
     return f"{start}-{start + 1}"
 
 
+def compact_document(document):
+    """Retain report evidence, never complete horse histories, runners or HTML."""
+    result = {k: document[k] for k in ("source_url", "family", "status", "fetched_at",
+        "observed_race_numbers", "date_candidates", "next_page", "parse_error", "error") if k in document}
+    race = document.get("race", {})
+    if race:
+        result["race"] = {k: race[k] for k in ("race_date", "venue", "race_no") if k in race}
+    groups = defaultdict(Counter)
+    events = document.get("events", [])
+    try:
+        result["event_rows"] = len(events)
+        for event in events:
+            key = (event.get("event_family", document["family"]), season(event["event_date"]), event.get("venue", "unknown"))
+            counts = groups[key]
+            counts["parsed_events"] += 1
+            counts["identity_resolved_events" if event.get("horse_id") else "identity_unresolved_events"] += 1
+            counts["publication_evidenced_events" if event.get("published_at") else "publication_unknown_events"] += 1
+        result["event_counts"] = [{"family": f, "season": s, "venue": v, "counts": dict(c)}
+                                  for (f, s, v), c in sorted(groups.items())]
+    except (ValueError, TypeError, KeyError, IndexError) as exc:
+        # Old captures are superseded before event aggregation. Defer semantic
+        # errors until latest selection so discarded history cannot break it.
+        result["event_error"] = f"{type(exc).__name__}: {exc}"
+    return result
+
+
 def audit(documents, snapshot=None):
+    return audit_compact((compact_document(d) for d in documents), snapshot)
+
+
+def audit_compact(documents, snapshot=None):
     # Keep one latest capture per URL; old parser revisions are not extra coverage.
     latest = {}
     for document in documents:
@@ -71,6 +120,8 @@ def audit(documents, snapshot=None):
     streams = defaultdict(dict)
     census, gaps, meetings = {}, [], {}
     for document in latest.values():
+        if "event_error" in document:
+            raise ValueError(document["event_error"])
         family = document["family"]
         url = document["source_url"]
         query = {k.lower(): v for k, v in parse_qsl(urlsplit(url).query)}
@@ -92,18 +143,8 @@ def audit(documents, snapshot=None):
         if match:
             page = int(query["pagenum"])
             streams[match[1]][page] = document
-        for event in document.get("events", []):
-            event_family = event.get("event_family", family)
-            event_group = groups[(event_family, season(event["event_date"]), event.get("venue", "unknown"), "all")]
-            event_group["parsed_events"] += 1
-            if event.get("horse_id"):
-                event_group["identity_resolved_events"] += 1
-            else:
-                event_group["identity_unresolved_events"] += 1
-            if event.get("published_at"):
-                event_group["publication_evidenced_events"] += 1
-            else:
-                event_group["publication_unknown_events"] += 1
+        for event in document["event_counts"]:
+            groups[(event["family"], event["season"], event["venue"], "all")].update(event["counts"])
         if document["status"] in {"fetched_unparsed", "scope_denied", "request_error", "denied", "http_error"}:
             gaps.append({"family": family, "source_url": url, "reason": document["status"],
                          "details": document.get("parse_error", document.get("error"))})
@@ -122,7 +163,7 @@ def audit(documents, snapshot=None):
                 break
         item = {"date": date, "pages_captured": len(pages), "chain_pages": len(visited),
                 "complete": complete, "next_missing_or_invalid_page": None if complete else cursor,
-                "rows": sum(len(p.get("events", [])) for p in pages.values()),
+                "rows": sum(p["event_rows"] for p in pages.values()),
                 "completeness_scope": "captured pagination chain only; source can publish later updates"}
         pagination.append(item)
         if not complete:
@@ -131,8 +172,9 @@ def audit(documents, snapshot=None):
     if snapshot:
         manifest = json.loads((snapshot / "manifest.json").read_text())
         for name, digest in manifest["files"].items():
-            if hashlib.sha256((snapshot / name).read_bytes()).hexdigest() != digest:
-                raise ValueError(f"Snapshot hash mismatch: {name}")
+            with (snapshot / name).open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                    raise ValueError(f"Snapshot hash mismatch: {name}")
         summary = {k: manifest[k] for k in ("races", "rows", "horses", "date_min", "date_max",
                    "feature_rows", "feature_races", "events_used_in_historical_features")}
         summary["feature_attrition_rows"] = summary["rows"] - summary["feature_rows"]
@@ -166,8 +208,8 @@ def audit(documents, snapshot=None):
 
 
 @storage_writer(stage='coverage_report',output=lambda a:Path(a['output']).parent,
-    estimate=lambda a:64*1024+len(json.dumps(a['report'],indent=2).encode('utf-8')))
-def publish_report(output,report):
+    estimate=lambda a:64*1024+len(a['payload']))
+def publish_report_bytes(output,payload):
     output=Path(output)
     current=output.parent
     missing=0
@@ -176,21 +218,89 @@ def publish_report(output,report):
         current=current.parent
     with admitted_native_growth(output.parent,bytes_required=0,inodes_required=missing):
         output.parent.mkdir(parents=True,exist_ok=True)
-    atomic_native_bytes(output,json.dumps(report,indent=2).encode())
+    atomic_native_bytes(output,payload)
+
+
+def publish_report(output, report):
+    publish_report_bytes(output, json.dumps(report, indent=2).encode())
+
+
+def parser_signature(reparse, snapshot=None):
+    from importlib.metadata import version
+    from scrapper import official_corpus
+    digest = hashlib.sha256()
+    # Include all report rules, constants and helper functions, not only parser code.
+    digest.update(Path(__file__).read_bytes())
+    parser_root = Path(official_corpus.__file__).parent
+    for source in sorted(parser_root.rglob("*.py")):
+        digest.update(str(source.relative_to(parser_root)).encode())
+        digest.update(source.read_bytes())
+    digest.update(json.dumps({name: version(name) for name in ("scrapy", "parsel", "lxml")}, sort_keys=True).encode())
+    digest.update(str(bool(reparse)).encode())
+    if snapshot:
+        # Snapshot verification is a separate optional full read; never cache it silently.
+        raise ValueError("--snapshot requires the noncached full audit")
+    return digest.hexdigest()
 
 
 def main():
+    started = time.monotonic()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", type=Path, action="append", required=True)
     parser.add_argument("--snapshot", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--reparse-cached", action="store_true", help="Hash-check and reparse raw without modifying captured documents")
+    parser.add_argument("--cache", type=Path, help="Derived incremental summary SQLite cache, outside the corpus")
+    parser.add_argument("--force", action="store_true", help="Explicitly replay all source documents")
+    parser.add_argument("--workers", type=int, default=1, choices=range(1, 5), help="Bounded source parsing processes")
+    parser.add_argument("--stats-output", type=Path, help="Atomic operational statistics, outside watched source directories")
     args = parser.parse_args()
-    documents = load_documents(args.corpus, args.reparse_cached)
-    report = audit(documents, args.snapshot)
-    publish_report(args.output,report)
+    if args.cache and args.snapshot:
+        parser.error("--snapshot and --cache cannot be combined; run a separate explicit full snapshot audit")
+    source_roots = [root.resolve() for root in args.corpus]
+    for output in (args.cache, args.output, args.stats_output):
+        if output and any(output.resolve().is_relative_to(root) for root in source_roots):
+            parser.error("Report, cache and stats must be outside the source corpus")
+    published = {"changed": False}
+    def publisher(report):
+        expected = json.dumps(report, indent=2).encode()
+        previous = args.output.read_bytes() if args.output.exists() else None
+        if previous == expected:
+            return
+        publish_report(args.output, report)
+        published["changed"] = True
+        def rollback():
+            if previous is None:
+                args.output.unlink(missing_ok=True)
+            else:
+                publish_report_bytes(args.output, previous)
+            published["changed"] = False
+        return rollback
+    if args.cache:
+        current = args.cache.parent
+        missing = 0
+        while not current.exists():
+            missing += 1
+            current = current.parent
+        with admitted_native_growth(args.cache.parent, bytes_required=0, inodes_required=missing):
+            args.cache.parent.mkdir(parents=True, exist_ok=True)
+        from ima.hkjc_coverage_cache import refresh
+        outcome = refresh(source_roots, args.cache, parser_signature(args.reparse_cached),
+            load_document=functools.partial(load_document, reparse=args.reparse_cached),
+            compact_document=compact_document, dependency_paths=document_dependencies,
+            render_report=audit_compact, publish_report=publisher, force=args.force, workers=args.workers)
+        report, stats = outcome["report"], outcome["stats"]
+    else:
+        report = audit(load_documents(source_roots, args.reparse_cached), args.snapshot)
+        publisher(report)
+        stats = {"mode": "full"}
+    stats.update(report_changed=published["changed"], duration_seconds=time.monotonic() - started)
+    stats["peak_self_rss_bytes"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+    if args.stats_output:
+        publish_report(args.stats_output, stats)
     print(json.dumps({"output": str(args.output), "groups": len(report["coverage"]),
-                      "gaps": len(report["gaps"]), "daily_streams": report["daily_streams"]}, indent=2))
+                      "gaps": len(report["gaps"]), "daily_streams_count": len(report["daily_streams"]),
+                      "audit": stats}, indent=2))
 
 
 if __name__ == "__main__":
