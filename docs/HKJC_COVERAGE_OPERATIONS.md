@@ -9,7 +9,7 @@ A daily timer and a boot check reconcile missed events. An unchanged invocation
 checks file metadata, parses zero captures and preserves the report timestamp.
 Raw dependencies, source replacement/deletion, parser helper code and parser
 dependency versions invalidate cached summaries. `--force` explicitly rereads and
-hash-checks all raw captures. Two spawned workers bound the initial replay;
+hash-checks all raw captures. Four spawned workers bound the initial replay;
 subsequent refreshes only parse changed captures. RAM is capped at 2 GiB, with no
 swap for this service. A 45-minute deadline bounds initial/recovery work.
 
