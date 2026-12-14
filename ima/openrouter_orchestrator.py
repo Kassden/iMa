@@ -766,6 +766,168 @@ def choose_research_decision(evidence_bundle: dict[str, Any], limits: dict[str, 
     raise AssertionError("Decision retry loop did not return")
 
 
+def _reconcile_decision_budget(raw: dict[str, Any], limits: dict[str, int]) -> dict[str, Any]:
+    """Deterministically reconcile trivial unallocated_trials / trial_budget arithmetic."""
+    if not isinstance(raw, dict):
+        return raw
+    patched = dict(raw)
+    programs = patched.get("programs") or []
+    extensions = patched.get("extensions") or {}
+    allocated = sum(int(p.get("max_trials", 0)) for p in programs if isinstance(p, dict)) + sum(
+        int(v) for v in extensions.values() if isinstance(v, int)
+    )
+    ceiling = int(limits.get("trial_ceiling", allocated))
+    if "trial_budget" not in patched or patched["trial_budget"] is None:
+        patched["trial_budget"] = min(ceiling, max(allocated, 0))
+    budget = int(patched["trial_budget"])
+    if budget >= allocated and "unallocated_trials" not in patched:
+        patched["unallocated_trials"] = budget - allocated
+    return patched
+
+
+def run_scientist_decision(
+    evidence_bundle: dict[str, Any],
+    limits: dict[str, int],
+    config: OpenRouterConfig,
+    *,
+    tool_context: Any,
+    max_tool_turns: int = 6,
+) -> dict[str, Any]:
+    """Multi-turn, tool-backed scientist orchestrator for self_learning_v2.
+
+    Replaces the single-shot 600 KB prompt dump with a compact belief-ledger entry point
+    and bounded read-only diagnostic/preflight tool calls.
+    """
+    from .research_expansion import PlannerDecision
+    from .research_planner_tools import SCIENTIST_TOOL_SCHEMAS
+    from .research_planner_examples import adapter_recipe_examples
+
+    system_prompt = (
+        "You are the iMa self-learning horse-racing ML research scientist. "
+        "There is NO 80/20 Benter lane quota: allocate compute purely by expected scientific "
+        "information gain across Benter conditional logit, boosted trees, probit, and composed graphs. "
+        "Follow a strict scientific loop on every decision:\n"
+        "1. Call get_belief_ledger and slice_champion_errors to see where the current champion loses "
+        "the most log-loss relative to the market on development folds.\n"
+        "2. Before mutating a parent or referencing columns, call get_trial_recipe(attempt_id) and "
+        "inspect_feature_coverage(columns) so you never guess missing/sparse predictors or parent recipes.\n"
+        "3. Prefer single-axis, paired-control mutations against the intact champion targeting a named "
+        "residual slice. Do not confuse untested_timeouts with falsified hypotheses.\n"
+        "4. Feature definitions must be typed numeric ASTs (never executable Python); never use "
+        "current-race outcomes, final odds, market probabilities, or targets as fundamental inputs.\n"
+        "5. Call validate_proposal_draft on your candidate PlannerDecision JSON before returning your "
+        "final JSON response.\n"
+        "When ready, respond with ONLY the final valid PlannerDecision JSON object (no markdown fences)."
+    )
+
+    compact_init = {
+        "task": "self_learning_scientist_decision_v2",
+        "required_identity": {
+            "decision_id": evidence_bundle["decision_id"],
+            "evidence_id": evidence_bundle["evidence_id"],
+        },
+        "limits": limits,
+        "planning_reason": evidence_bundle.get("planning_reason"),
+        "available_new_program_slots": evidence_bundle.get("available_new_program_slots"),
+        "remaining_program_capacity": evidence_bundle.get("remaining_program_capacity"),
+        "belief_ledger": tool_context.get_belief_ledger(),
+        "adapter_recipe_examples": adapter_recipe_examples(),
+        "decision_schema": PlannerDecision.model_json_schema(),
+    }
+
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": json.dumps(compact_init, separators=(",", ":"), default=str)},
+    ]
+
+    usage_rows: list[dict[str, Any]] = []
+    tool_trace: list[dict[str, Any]] = []
+    started = time.monotonic()
+    last_response: dict[str, Any] = {}
+
+    for turn in range(max_tool_turns + 1):
+        allow_tools = turn < max_tool_turns
+        payload: dict[str, Any] = {
+            "model": config.model,
+            "messages": messages,
+            "temperature": 0.2,
+            "max_tokens": config.max_output_tokens,
+        }
+        if allow_tools:
+            payload["tools"] = SCIENTIST_TOOL_SCHEMAS
+            payload["tool_choice"] = "auto"
+        else:
+            payload["response_format"] = {"type": "json_object"}
+        payload |= _service_tier_option(config) | _provider_route(config) | _reasoning_options(config)
+
+        response = _post_json(f"{config.base_url}/v1/chat/completions", payload, config)
+        last_response = response
+        usage_rows.append(normalize_openrouter_usage(response))
+
+        choices = response.get("choices", []) if isinstance(response, dict) else []
+        message = choices[0].get("message", {}) if (isinstance(choices, list) and choices and isinstance(choices[0], dict)) else {}
+        tool_calls = message.get("tool_calls") if isinstance(message, dict) else None
+
+        if allow_tools and isinstance(tool_calls, list) and tool_calls:
+            messages.append({
+                "role": "assistant",
+                "content": message.get("content") or "",
+                "tool_calls": tool_calls,
+            })
+            for call in tool_calls[:8]:
+                fn = call.get("function") or {}
+                fn_name = str(fn.get("name", ""))
+                fn_args = fn.get("arguments", "{}")
+                result = tool_context.execute(fn_name, fn_args)
+                tool_trace.append({
+                    "turn": turn,
+                    "tool": fn_name,
+                    "call_id": call.get("id"),
+                    "ok": "error" not in result,
+                })
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": call.get("id") or f"call_{turn}_{len(tool_trace)}",
+                    "name": fn_name,
+                    "content": json.dumps(result, separators=(",", ":"), default=str)[:16_000],
+                })
+            continue
+
+        # Final answer turn (or model finished without further tool calls).
+        try:
+            raw = _json_message_from_response(response)
+            raw = _reconcile_decision_budget(raw, limits)
+            decision = PlannerDecision.model_validate(raw)
+            if decision.decision_id != evidence_bundle["decision_id"] or decision.evidence_id != evidence_bundle["evidence_id"]:
+                raise ValueError("Decision identity or evidence watermark mismatch")
+            if any(p.evidence_ids != (evidence_bundle["evidence_id"],) for p in decision.programs):
+                raise ValueError("Proposal has stale evidence_ids")
+            if decision.trial_budget > limits["trial_ceiling"] or len(decision.programs) > limits["max_new_programs"]:
+                raise ValueError("Decision exceeds operator limits")
+            return {
+                "decision": decision.model_dump(mode="json"),
+                "usage": _sum_planner_usage(usage_rows),
+                "raw_response": last_response,
+                "planning_wall_seconds": time.monotonic() - started,
+                "tool_trace": tool_trace,
+                "repair_count": 0,
+            }
+        except Exception as exc:
+            if not allow_tools:
+                raise OpenRouterError(f"Invalid self_learning_v2 scientist decision: {exc}") from exc
+            messages.append({"role": "assistant", "content": message.get("content") or ""})
+            messages.append({
+                "role": "user",
+                "content": json.dumps({
+                    "task": "repair_scientist_decision",
+                    "error": str(exc)[:1500],
+                    "instruction": "Call validate_proposal_draft or return corrected PlannerDecision JSON.",
+                }, separators=(",", ":")),
+            })
+
+    raise OpenRouterError("Scientist orchestrator exhausted tool turns without a valid decision")
+
+
 def normalize_openrouter_usage(response: dict[str, Any]) -> dict[str, Any]:
     """Return stable token/cost fields without estimating unreported spend."""
     usage = response.get("usage") if isinstance(response, dict) else None
