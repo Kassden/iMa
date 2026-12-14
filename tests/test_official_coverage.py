@@ -56,5 +56,8 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(audit([old, current])["daily_streams"][0]["rows"], 1)
         with self.assertRaises(ValueError):
             audit([old])
-        old["events"] = None
-        self.assertEqual(audit([old, current])["daily_streams"][0]["rows"], 1)
+        for malformed in (None, [None]):
+            old["events"] = malformed
+            self.assertEqual(audit([old, current])["daily_streams"][0]["rows"], 1)
+            with self.assertRaises(ValueError):
+                audit([old])

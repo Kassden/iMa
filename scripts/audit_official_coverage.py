@@ -98,7 +98,7 @@ def compact_document(document):
             counts["publication_evidenced_events" if event.get("published_at") else "publication_unknown_events"] += 1
         result["event_counts"] = [{"family": f, "season": s, "venue": v, "counts": dict(c)}
                                   for (f, s, v), c in sorted(groups.items())]
-    except (ValueError, TypeError, KeyError, IndexError) as exc:
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError) as exc:
         # Old captures are superseded before event aggregation. Defer semantic
         # errors until latest selection so discarded history cannot break it.
         result["event_error"] = f"{type(exc).__name__}: {exc}"
