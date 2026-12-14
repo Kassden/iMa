@@ -113,9 +113,9 @@ class CampaignConfig:
             require_planner_transport()
         if self.policy not in {"local", "openrouter", "agentic"}:
             raise ValueError("policy must be local, openrouter, or agentic")
-        if self.research_policy not in {"legacy", "benter_v3", "feature_v4", "discovery_v5", "expansion_v6"}:
-            raise ValueError("research_policy must be legacy, benter_v3, or feature_v4")
-        if self.research_policy in {"benter_v3", "feature_v4", "discovery_v5", "expansion_v6"} and self.policy != "agentic":
+        if self.research_policy not in {"legacy", "benter_v3", "feature_v4", "discovery_v5", "expansion_v6", "self_learning_v2"}:
+            raise ValueError("research_policy must be legacy, benter_v3, feature_v4, discovery_v5, expansion_v6, or self_learning_v2")
+        if self.research_policy in {"benter_v3", "feature_v4", "discovery_v5", "expansion_v6", "self_learning_v2"} and self.policy != "agentic":
             raise ValueError(f"{self.research_policy} requires agentic policy")
         if self.max_trials is not None and self.max_trials <= 0:
             raise ValueError("max_trials must be positive or None for unlimited")
@@ -152,8 +152,8 @@ class CampaignConfig:
             raise ValueError(f"Unknown experiment spec profile: {self.spec_profile}")
         if self.planner_mode not in {"local", "fixture", "openrouter", "external"}:
             raise ValueError("planner_mode must be local, fixture, openrouter, or external")
-        if self.planner_mode == "external" and (self.research_policy != "expansion_v6" or self.model == "openrouter/local-policy"):
-            raise ValueError("External planning requires V6 and an explicit orchestrator model")
+        if self.planner_mode == "external" and (self.research_policy not in {"expansion_v6", "self_learning_v2"} or self.model == "openrouter/local-policy"):
+            raise ValueError("External planning requires V6/self_learning_v2 and an explicit orchestrator model")
         if self.max_total_cost_usd is not None and self.max_total_cost_usd <= 0:
             raise ValueError("max_total_cost_usd must be positive when configured")
         if self.max_output_tokens <= 0:
@@ -169,7 +169,7 @@ class CampaignConfig:
                 raise ValueError("agentic OpenRouter planning requires an explicit model")
             if self.max_total_cost_usd is None:
                 raise ValueError("agentic OpenRouter planning requires max_total_cost_usd")
-        if self.research_policy == "expansion_v6":
+        if self.research_policy in {"expansion_v6", "self_learning_v2"}:
             if min(self.max_new_programs_per_decision, self.max_pending_programs,
                    self.max_active_preparations, self.worker_max_tasks) < 1:
                 raise ValueError("Expansion queue and worker budgets must be positive")
