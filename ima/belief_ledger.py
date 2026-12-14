@@ -153,8 +153,34 @@ def build_belief_ledger(
 
     # Paired feature merit from FeatureLifecycle registry.
     paired_merit = _load_paired_feature_merit(registry_root)
-    linked_count = sum(1 for r in completed if ((r.get("result") or {}).get("lineage") or {}).get("feature_build_id"))
-    paired_count = sum(1 for r in completed if ((r.get("result") or {}).get("lineage") or {}).get("feature_outcome_paired"))
+    merit_by_attempt = {
+        m["attempt_id"]: m for m in paired_merit if m.get("attempt_id")
+    }
+    for item in recent_outcomes:
+        m = merit_by_attempt.get(item.get("attempt_id"))
+        if m is not None:
+            item["feature_build_id"] = item.get("feature_build_id") or m.get("build_id")
+            item["paired"] = bool(item.get("paired") or m.get("paired"))
+            if item.get("paired_improvement") is None:
+                item["paired_improvement"] = m.get("improvement")
+
+    completed_ids = {r["attempt_id"] for r in completed}
+    linked_count = sum(
+        1 for r in completed
+        if ((r.get("result") or {}).get("lineage") or {}).get("feature_build_id")
+        or r["attempt_id"] in merit_by_attempt
+    )
+    paired_count = sum(
+        1 for r in completed
+        if ((r.get("result") or {}).get("lineage") or {}).get("feature_outcome_paired")
+        or (r["attempt_id"] in merit_by_attempt and merit_by_attempt[r["attempt_id"]].get("paired"))
+    )
+    # Keep campaign-local paired outcomes at the top of paired_feature_merit.
+    paired_merit.sort(key=lambda m: (
+        m.get("attempt_id") not in completed_ids,
+        not m.get("paired"),
+        -(m["improvement"] if isinstance(m.get("improvement"), (int, float)) else -1e9),
+    ))
 
     # Champion residual error slices on dev folds.
     top_error_slices: list[dict[str, Any]] = []
