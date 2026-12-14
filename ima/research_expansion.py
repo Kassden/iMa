@@ -2456,7 +2456,7 @@ def _planner_spend(directory,*,reserved_decision_ids=(),fallback_decisions=(),in
             usage = payload.get(key,{}) if isinstance(payload,dict) else {}
             usage = usage if isinstance(usage,dict) else {}
             cost = usage.get("total_cost_usd")
-            fixture = usage.get("cost_status") == "fixture"
+            fixture = usage.get("cost_status") in {"fixture", "external_session_not_api"}
             if not fixture and (cost is not None or usage.get("cost_status") == "reported"):
                 claimed_cost.add(path.stem)
             if cost is not None and (isinstance(cost,bool) or not isinstance(cost,(float,int)) or not math.isfinite(cost) or cost < 0):
@@ -2481,7 +2481,7 @@ def _planner_spend(directory,*,reserved_decision_ids=(),fallback_decisions=(),in
         usage=payload.get('planner_usage') or {}
         cost=usage.get('total_cost_usd')
         if isinstance(cost,bool) or not isinstance(cost,(int,float)) or not math.isfinite(cost) or cost<0:cost=None
-        fixture=usage.get('cost_status')=='fixture'
+        fixture=usage.get('cost_status') in {'fixture','external_session_not_api'}
         aggregates[identifier]=[(cost,fixture,payload.get('planner_response') is not None)]
         if cost is not None and not fixture:claimed_cost.add(identifier)
         if payload.get('planner_status')=='failed':failed.add(identifier)

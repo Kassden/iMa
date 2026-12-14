@@ -25,7 +25,19 @@ SUPPORTED_SLICE_DIMENSIONS = (
 
 def load_trial_predictions(trial_dir: Path) -> pd.DataFrame | None:
     """Load saved development-fold predictions from a completed trial directory."""
+    import json
     trial_dir = Path(trial_dir)
+    result_path = trial_dir / "result.json"
+    if result_path.is_file():
+        try:
+            rec = json.loads(result_path.read_text())
+            pred_ref = (rec.get("artifacts") or {}).get("predictions") if isinstance(rec, dict) else None
+            if isinstance(pred_ref, str) and pred_ref:
+                pred_path = Path(pred_ref)
+                if pred_path.is_file():
+                    return pd.read_parquet(pred_path) if pred_path.suffix == ".parquet" else pd.read_csv(pred_path, low_memory=False)
+        except (OSError, ValueError):
+            pass
     csv_path = trial_dir / "predictions.csv"
     parquet_path = trial_dir / "predictions.parquet"
     if csv_path.is_file():
@@ -35,11 +47,15 @@ def load_trial_predictions(trial_dir: Path) -> pd.DataFrame | None:
     return None
 
 
+def _float_array(series: pd.Series) -> np.ndarray:
+    return pd.to_numeric(series, errors="coerce").to_numpy(dtype=float, na_value=np.nan)
+
+
 def _bucket_layoff(series: pd.Series) -> pd.Series:
-    vals = pd.to_numeric(series, errors="coerce")
+    vals = _float_array(series)
     return pd.Series(
         np.select(
-            [vals.isna(), vals <= 14, vals <= 35, vals <= 90, vals <= 183, vals > 183],
+            [np.isnan(vals), vals <= 14, vals <= 35, vals <= 90, vals <= 183, vals > 183],
             ["first_start_or_unknown", "<=14d", "15-35d", "36-90d", "91-183d", ">183d"],
             default="unknown",
         ),
@@ -48,7 +64,7 @@ def _bucket_layoff(series: pd.Series) -> pd.Series:
 
 
 def _bucket_field_size(series: pd.Series) -> pd.Series:
-    vals = pd.to_numeric(series, errors="coerce")
+    vals = _float_array(series)
     return pd.Series(
         np.select(
             [vals <= 8, vals <= 11, vals >= 12],
@@ -60,7 +76,7 @@ def _bucket_field_size(series: pd.Series) -> pd.Series:
 
 
 def _bucket_draw(series: pd.Series) -> pd.Series:
-    vals = pd.to_numeric(series, errors="coerce")
+    vals = _float_array(series)
     return pd.Series(
         np.select(
             [vals <= 4, vals <= 9, vals >= 10],
@@ -72,10 +88,10 @@ def _bucket_draw(series: pd.Series) -> pd.Series:
 
 
 def _bucket_class_change(series: pd.Series) -> pd.Series:
-    vals = pd.to_numeric(series, errors="coerce")
+    vals = _float_array(series)
     return pd.Series(
         np.select(
-            [vals.isna(), vals > 0, vals == 0, vals < 0],
+            [np.isnan(vals), vals > 0, vals == 0, vals < 0],
             ["unknown", "class_drop", "same_class", "class_rise"],
             default="unknown",
         ),
@@ -157,8 +173,9 @@ def _per_race_frame(predictions: pd.DataFrame, features: pd.DataFrame | None = N
     races = winners.groupby("race_id", as_index=False).agg(agg)
     races["gap_vs_market"] = races["model_loss"] - races["market_loss"]
     races["field_size_bucket"] = _bucket_field_size(races["_field_size"])
+    mkt_rank = _float_array(races["_market_rank"])
     races["favorite_bucket"] = np.select(
-        [races["_market_rank"] <= 1, races["_market_rank"] <= 3, races["_market_rank"] > 3],
+        [mkt_rank <= 1, mkt_rank <= 3, mkt_rank > 3],
         ["favorite_rank_1", "contender_rank_2_3", "longshot_rank_4+"],
         default="unknown",
     )
