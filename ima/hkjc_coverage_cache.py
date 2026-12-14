@@ -153,6 +153,9 @@ def refresh(corpora: list[Path], cache_path: Path, signature: str, *,
             publish_report: Callable, force: bool = False, workers: int = 1) -> dict:
     """Refresh a complete report, committing cache only after publication succeeds.
 
+    The publisher may return a rollback callable, invoked if validation/commit
+    fails after successful publication. It must publish atomically and either
+    return normally or leave the previous report unchanged on its own failure.
     A warm run still calls the publisher to repair missing/corrupt output. Metadata
     checks detect concurrent source changes, but collectors should use atomic
     replacement; there is no filesystem-wide snapshot or two-resource commit with
@@ -170,6 +173,8 @@ def refresh(corpora: list[Path], cache_path: Path, signature: str, *,
         _directory_identity(root)
         _directory_identity(root / "documents")
     connection = None
+    rollback_publication = None
+    committed = False
     try:
         connection = sqlite3.connect(str(cache_path), timeout=5, isolation_level=None)
         connection.execute("PRAGMA busy_timeout=5000")
@@ -236,13 +241,14 @@ def refresh(corpora: list[Path], cache_path: Path, signature: str, *,
                     raise CoverageCacheError("Dependency changed during refresh")
 
         validate_snapshot()
-        publish_report(report)
+        rollback_publication = publish_report(report)
         validate_snapshot()
         if changed:
             connection.executemany("INSERT OR REPLACE INTO state VALUES (?, ?)",
                                    [("signature", signature), ("roots", json.dumps(root_ids)),
                                     ("report", encoded_report)])
         connection.execute("COMMIT")
+        committed = True
         return {"report": report, "stats": {
             "documents_total": len(sources), "documents_parsed": parsed,
             "cache_hits": hits, "documents_deleted": len(deleted), "changed": changed,
@@ -252,6 +258,14 @@ def refresh(corpora: list[Path], cache_path: Path, signature: str, *,
     except (json.JSONDecodeError, TypeError, KeyError) as exc:
         raise CoverageCacheError(f"Invalid coverage cache or callback data: {exc}") from exc
     finally:
+        if not committed and callable(rollback_publication):
+            try:
+                rollback_publication()
+            finally:
+                if connection is not None:
+                    connection.rollback()
+                    connection.close()
+                    connection = None
         if connection is not None:
             if connection.in_transaction:
                 connection.rollback()

@@ -203,6 +203,25 @@ def test_publication_failure_rolls_back_generation_and_retries(fixture):
     assert result["report"]["rows"][0]["value"] == "new"
 
 
+def test_post_publication_mutation_restores_previous_report(fixture):
+    root, cache, output, run = fixture
+    write(root, "a.json", "old")
+    run()
+    good, previous = stored(cache), output.read_bytes()
+    write(root, "a.json", "new")
+
+    def reversible_publish(report):
+        output.write_text(json.dumps(report))
+        write(root, "a.json", "changed during publication")
+        return lambda: output.write_bytes(previous)
+
+    with pytest.raises(CoverageCacheError, match="Corpus changed"):
+        run(publish_report=reversible_publish)
+    assert output.read_bytes() == previous
+    assert stored(cache) == good
+    assert run()["report"]["rows"][0]["value"] == "changed during publication"
+
+
 def test_failed_first_publication_can_retry(fixture):
     root, _, _, run = fixture
     write(root, "a.json", 1)
