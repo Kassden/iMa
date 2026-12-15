@@ -196,14 +196,14 @@ def _rates(rows: pd.DataFrame) -> dict[str, float]:
 
 
 def _time_values(past, column, day, days):
-    # Preserve rich_features' shift-then-time-roll training convention: each
-    # prior value is indexed by the next start, including the untimed query.
+    # Window strictly over true observation dates within [day - days, day),
+    # matching rich_features._time_rolling_shift.
     if past.empty:
         return past[column]
     threshold = (day - pd.Timedelta(days=days)).to_datetime64()
-    mask = past.date.to_numpy()[1:] >= threshold
-    indices = np.append(np.flatnonzero(mask), len(past) - 1)
-    return past[column].iloc[indices]
+    dates = past.date.to_numpy()
+    mask = (dates >= threshold) & (dates < day.to_datetime64())
+    return past[column].iloc[np.flatnonzero(mask)]
 
 
 def _horse_features(past: pd.DataFrame, row: pd.Series) -> dict:

@@ -105,6 +105,33 @@ def classify_transport_attempts(
     return unknown
 
 
+def _sanitize_error_body(raw_bytes: bytes, limit: int = 2048) -> dict[str, Any]:
+    """Return a bounded, credential-free summary of an HTTP 4xx/5xx body."""
+    import json
+    import re
+    text = raw_bytes[:limit].decode("utf-8", errors="replace")
+    text = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._-]+", r"\1[REDACTED]", text)
+    text = re.sub(r"sk-or-[A-Za-z0-9_-]+", "[REDACTED]", text)
+    parsed_code = None
+    parsed_message = None
+    try:
+        obj = json.loads(text)
+        if isinstance(obj, dict):
+            err = obj.get("error")
+            if isinstance(err, dict):
+                parsed_code = err.get("code")
+                parsed_message = err.get("message")
+            elif isinstance(err, str):
+                parsed_message = err
+    except ValueError:
+        pass
+    return {
+        "error_code": parsed_code,
+        "error_message": str(parsed_message)[:512] if parsed_message is not None else None,
+        "body_excerpt": text[:512],
+    }
+
+
 def post_json_bounded(url: str, payload: dict[str, Any], config) -> dict[str, Any]:
     import httpx
 
@@ -145,7 +172,12 @@ def post_json_bounded(url: str, payload: dict[str, Any], config) -> dict[str, An
                     # Save the generation identity before awaiting the full body.
                     emit("response_headers", status_code=response.status_code,
                          generation_id=response.headers.get("x-generation-id"),
-                         request_id=response.headers.get("x-request-id"))
+                         request_id=response.headers.get("x-request-id"),
+                         retry_after=response.headers.get("retry-after"))
+                    if response.status_code >= 400:
+                        error_raw = await response.aread()
+                        emit("response_error_body", status_code=response.status_code,
+                             **_sanitize_error_body(error_raw))
                     response.raise_for_status()
                     await response.aread()
                     result = response.json()

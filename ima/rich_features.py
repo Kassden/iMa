@@ -106,14 +106,40 @@ def _time_rolling_shift(
     days: int,
     operation: str = "mean",
     keys: tuple[str, ...] = ("horse_id",),
+    *,
+    strict_before_meeting: bool = False,
 ) -> pd.Series:
+    """Aggregate prior observations within [date - days, date) on true observation timestamps.
+
+    Unlike ``Series.shift().rolling(f"{days}D")``, which moves a prior value onto
+    the next start's timestamp and leaks stale pre-layoff results into the window,
+    this helper windows directly over the original observation dates.
+    """
+    ops = {
+        "mean": np.mean,
+        "median": np.median,
+        "min": np.min,
+        "max": np.max,
+    }
+    if operation not in ops:
+        raise ValueError(f"Unsupported rolling operation: {operation}")
+    reducer = ops[operation]
     output = pd.Series(np.nan, index=frame.index, dtype=float)
     for _, group in frame.groupby(list(keys), sort=False, dropna=False):
         ordered = group.sort_values(["date", "race_no", "race_id", "horse_no"], kind="stable")
-        values = pd.to_numeric(ordered[column], errors="coerce")
-        dated = pd.Series(values.to_numpy(), index=pd.DatetimeIndex(ordered["date"]))
-        rolling = dated.shift().rolling(f"{days}D", min_periods=1, closed="both")
-        output.loc[ordered.index] = getattr(rolling, operation)().to_numpy()
+        values = pd.to_numeric(ordered[column], errors="coerce").to_numpy(dtype=float)
+        dates = ordered["date"].to_numpy(dtype="datetime64[D]").astype("int64")
+        result = np.full(len(ordered), np.nan, dtype=float)
+        for pos in range(len(ordered)):
+            current_day = dates[pos]
+            left = int(np.searchsorted(dates, current_day - days, side="left"))
+            right = int(np.searchsorted(dates, current_day, side="left")) if strict_before_meeting else pos
+            if left < right:
+                window_vals = values[left:right]
+                finite = window_vals[~np.isnan(window_vals)]
+                if finite.size:
+                    result[pos] = float(reducer(finite))
+        output.loc[ordered.index] = result
     return output
 
 
@@ -215,6 +241,7 @@ def prepare_rich_runner_dataset(
     veterinary: pd.DataFrame | None = None,
     movements: pd.DataFrame | None = None,
     *, strict_before_meeting: bool = False,
+    require_complete_market: bool = True,
 ) -> pd.DataFrame:
     frame = source.copy()
     frame["date"] = pd.to_datetime(frame["date"]).dt.normalize()
@@ -228,10 +255,11 @@ def prepare_rich_runner_dataset(
     frame["target_second"] = frame["result"].eq(2).astype(int)
     frame["target_third"] = frame["result"].eq(3).astype(int)
     winner_count = frame.groupby("race_id")["target_win"].transform("sum")
+    frame = frame[winner_count.gt(0)].copy()
     valid_market = frame["win_odds"].gt(1).groupby(frame["race_id"]).transform("all")
-    frame = frame[winner_count.gt(0) & valid_market].copy()
+    frame["market_eligible"] = valid_market.astype(float)
     frame["target_probability"] = frame["target_win"] / frame.groupby("race_id")["target_win"].transform("sum")
-    frame["market_raw"] = 1.0 / frame["win_odds"]
+    frame["market_raw"] = np.where(valid_market, 1.0 / frame["win_odds"], np.nan)
     frame["market_probability"] = frame["market_raw"] / frame.groupby("race_id")["market_raw"].transform("sum")
     frame["field_size"] = frame.groupby("race_id")["horse_id"].transform("size").astype(float)
     frame["place_market_raw"] = np.where(frame["place_odds"].gt(1), 1.0 / frame["place_odds"], np.nan)
@@ -322,16 +350,23 @@ def prepare_rich_runner_dataset(
     )
 
     for days in (84, 112, 168, 183):
-        frame[f"avg_result_{days}d"] = _time_rolling_shift(frame, "result", days)
+        frame[f"avg_result_{days}d"] = _time_rolling_shift(
+            frame, "result", days, strict_before_meeting=strict_before_meeting
+        )
     for operation, destination in (
         ("median", "median_result_183d"),
         ("min", "best_result_183d"),
         ("max", "worst_result_183d"),
     ):
-        frame[destination] = _time_rolling_shift(frame, "result", 183, operation)
-    frame["avg_speed_ratio_183d"] = _time_rolling_shift(frame, "speed_ratio_raw", 183)
+        frame[destination] = _time_rolling_shift(
+            frame, "result", 183, operation, strict_before_meeting=strict_before_meeting
+        )
+    frame["avg_speed_ratio_183d"] = _time_rolling_shift(
+        frame, "speed_ratio_raw", 183, strict_before_meeting=strict_before_meeting
+    )
     frame["avg_same_distance_finish_time_183d"] = _time_rolling_shift(
-        frame, "finish_seconds", 183, keys=("horse_id", "distance_band")
+        frame, "finish_seconds", 183, keys=("horse_id", "distance_band"),
+        strict_before_meeting=strict_before_meeting,
     )
 
     frame["season_id"] = np.where(
@@ -350,11 +385,11 @@ def prepare_rich_runner_dataset(
     frame["jockey_last_result"] = frame.groupby("jockey_key", sort=False)["result"].shift()
     frame["jockey_last_speed_ratio"] = frame.groupby("jockey_key", sort=False)["speed_ratio_raw"].shift()
     frame["jockey_avg_result_90d"] = _time_rolling_shift(
-        frame, "result", 90, keys=("jockey_key",)
+        frame, "result", 90, keys=("jockey_key",), strict_before_meeting=strict_before_meeting
     )
     frame["trainer_last_result"] = frame.groupby("trainer_key", sort=False)["result"].shift()
     frame["trainer_avg_result_90d"] = _time_rolling_shift(
-        frame, "result", 90, keys=("trainer_key",)
+        frame, "result", 90, keys=("trainer_key",), strict_before_meeting=strict_before_meeting
     )
     if strict_before_meeting:
         for entity, columns in (
@@ -500,6 +535,8 @@ def prepare_rich_runner_dataset(
             frame[feature] = np.nan if feature in NOTEBOOK_RICH_SCHEMA.numeric else "UNKNOWN"
     for feature in NOTEBOOK_RICH_SCHEMA.categorical:
         frame[feature] = frame[feature].fillna("UNKNOWN").astype(str)
+    if require_complete_market:
+        frame = frame[frame["market_eligible"].eq(1.0)].copy()
     return frame.drop(columns=[
         "target_top3", "target_second", "target_third", "last_class", "profile_colour",
     ])

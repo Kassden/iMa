@@ -372,6 +372,7 @@ class DatasetRegistry:
                 protected_races = self._confirmation_races(source, request)
                 code = {name: file_sha256(Path(__file__).parent / name) for name in ("dataset_specs.py", "dataset_registry.py", "historical_events.py", "speed_features.py", "rich_features.py", "data.py", "feature_sets.py", "feature_definitions.py", "feature_expressions.py", "research_targets.py", "research_evaluation.py")}
                 identity = {"request": request.fingerprint(), "source_manifest": file_sha256(snapshot / "manifest.json"), "source_files": source_hashes, "raw_manifest": raw_hash, "code": code,
+                            "feature_semantics_version": "2026.12.calendar-window-v2",
                             "protected_confirmation_races": sorted(protected_races),
                             "dependencies": {name: version(name) for name in ("numpy", "pandas", "pyarrow", "pydantic")}}
                 dataset_id = "dataset-" + _digest(identity)

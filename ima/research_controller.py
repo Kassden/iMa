@@ -165,7 +165,7 @@ class DatasetFeatureProfile:
 
 
 def run_research_campaign(config: Any) -> dict[str, Any]:
-    if config.research_policy == "expansion_v6":
+    if config.research_policy in {"expansion_v6", "self_learning_v2"}:
         from .research_expansion import run_expansion_campaign
         return run_expansion_campaign(config)
     config.validate()
@@ -440,11 +440,11 @@ V4_CONTRACTS = {
 
 
 def _is_portfolio_policy(policy: str) -> bool:
-    return policy in {"benter_v3", "feature_v4", "discovery_v5", "expansion_v6"}
+    return policy in {"benter_v3", "feature_v4", "discovery_v5", "expansion_v6", "self_learning_v2"}
 
 
 def _portfolio_version(policy: str) -> str | None:
-    if policy == "expansion_v6":
+    if policy in {"expansion_v6", "self_learning_v2"}:
         from .research_specs import V6_PORTFOLIO_VERSION
         return V6_PORTFOLIO_VERSION
     return {
@@ -455,7 +455,7 @@ def _portfolio_version(policy: str) -> str | None:
 
 
 def _portfolio_identity(recipe: PipelineRecipe, policy: str) -> dict[str, str]:
-    if policy == "expansion_v6":
+    if policy in {"expansion_v6", "self_learning_v2"}:
         benter = (recipe.target.kind == "win_probability"
                   and recipe.model.kind == "benter_conditional_logit"
                   and recipe.performance_distribution is None)
@@ -493,6 +493,8 @@ def _portfolio_identity(recipe: PipelineRecipe, policy: str) -> dict[str, str]:
 
 
 def _portfolio_slot(index: int, policy: str) -> str:
+    if policy == "self_learning_v2":
+        return "ANY"
     if policy == "expansion_v6":
         return "B" if round(4*(index+1)/5)>round(4*index/5) else "E"
     if policy == "benter_v3":
@@ -508,6 +510,8 @@ def _portfolio_contracts(policy: str) -> dict[str, tuple[str, str]]:
 
 
 def _tracking_names(policy: str) -> tuple[str, str]:
+    if policy == "self_learning_v2":
+        return "ima-self-learning-v2", "ima-self-learning-v2-candidates"
     if policy == "expansion_v6":
         return "ima-agentic-v6-research", "ima-agentic-v6-research-candidates"
     if policy == "discovery_v5":

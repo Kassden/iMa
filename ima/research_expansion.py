@@ -235,6 +235,13 @@ def plan_decision(evidence: dict, config) -> dict:
               "max_new_programs": config.max_new_programs_per_decision,
               "max_pending_programs": config.max_pending_programs}
     if config.planner_mode == "external":
+        if getattr(config, "research_policy", None) == "self_learning_v2":
+            from .belief_ledger import refresh_belief_ledger
+            refresh_belief_ledger(
+                Path(config.campaign_dir),
+                dataset_path=config.dataset_path,
+                registry_root=config.dataset_registry_path,
+            )
         return _external_decision(evidence, config)
     if config.planner_mode == "fixture":
         budget = min(config.proposal_batch_size, 5)
@@ -275,6 +282,17 @@ def plan_decision(evidence: dict, config) -> dict:
             raise ValueError("Planner call cost is unknown; further paid calls are frozen")
     remote = replace(remote, response_observer=observe, transport_observer=observe_transport,
                      absolute_deadline_seconds=config.planner_timeout_seconds)
+    if getattr(config, "research_policy", None) == "self_learning_v2":
+        from .openrouter_orchestrator import run_scientist_decision
+        from .research_planner_tools import ScientistToolContext
+        tool_context = ScientistToolContext(
+            Path(config.campaign_dir),
+            dataset_path=config.dataset_path,
+            registry_root=config.dataset_registry_path,
+            evidence_bundle=evidence,
+            limits=limits,
+        )
+        return run_scientist_decision(evidence, limits, remote, tool_context=tool_context)
     return choose_research_decision(evidence, limits, remote)
 
 
@@ -707,7 +725,8 @@ class _FoldDependencies:
         core._write_json_atomic(self.path,{"schema_version":1,"errors":self.errors})
 
     def blocked(self, dependency):
-        return self.errors.get(dependency,{}).get("blocked",False)
+        entry = self.errors.get(dependency, {})
+        return bool(entry.get("blocked", False) or entry.get("timeout_blocked", False))
 
     def can_prepare(self, dependency):
         error = self.errors.get(dependency,{})
@@ -718,14 +737,26 @@ class _FoldDependencies:
         previous=self.errors.get(dependency,{})
         failures = previous.get("failures",0)+1
         scientific_failures=previous.get('scientific_failures',previous.get('failures',0))
-        if not isinstance(exc,StorageBlocked): scientific_failures+=1
+        timeout_failures=previous.get('timeout_failures',0)
+        is_timeout = isinstance(exc, TimeoutError) or "deadline expired" in str(exc).lower()
+        if isinstance(exc, StorageBlocked):
+            failure_class = "storage_blocked"
+        elif is_timeout:
+            failure_class = "untested_timeout"
+            timeout_failures += 1
+        else:
+            failure_class = "scientific_error"
+            scientific_failures += 1
         diagnostic = getattr(exc,"diagnostic",None)
         self.errors[dependency] = {"error":f"{type(exc).__name__}: {exc}","program_id":pid,
-            "failures":failures,'scientific_failures':scientific_failures,
-            "blocked":scientific_failures>=3,"last_failure_at_epoch":time.time(),
-            # Storage backoff is owned by the durable operation ledger. This
-            # circuit only delays genuine preparation errors.
-            "retry_at_epoch":0 if isinstance(exc,StorageBlocked) else time.time()+30,
+            "failure_class":failure_class,
+            "failures":failures,"scientific_failures":scientific_failures,
+            "timeout_failures":timeout_failures,
+            "blocked":scientific_failures>=3,
+            "timeout_blocked":timeout_failures>=3,
+            "last_failure_at_epoch":time.time(),
+            # Storage backoff is owned by the durable operation ledger.
+            "retry_at_epoch":0 if isinstance(exc,StorageBlocked) else time.time()+(min(3600, 60 * (2 ** timeout_failures)) if is_timeout else 30),
             "diagnostic":diagnostic}
         self._save()
 
@@ -1639,6 +1670,16 @@ def run_expansion_campaign(config):
                         tracking_errors.append(str(exc))
                     terminal_since_plan += 1
                     material_change = observe_material_result(result, payload['recipe'], best_values) or material_change
+                    if getattr(config, "research_policy", None) == "self_learning_v2":
+                        try:
+                            from .belief_ledger import refresh_belief_ledger
+                            refresh_belief_ledger(
+                                directory,
+                                dataset_path=config.dataset_path,
+                                registry_root=config.dataset_registry_path,
+                            )
+                        except Exception as exc:
+                            tracking_errors.append(f"belief_ledger:{exc}")
 
                 for attempt in list(feedback_queue):
                     if now<feedback_retry.get(attempt,0):continue
@@ -1738,13 +1779,14 @@ def run_expansion_campaign(config):
                 preparation_capacity = dict(capacity)
                 preparation_capacity.update({pid:max(1,capacity.get(pid,0)) for pid in resumed_ids|orphan_ids})
                 programs_waiting = len({pid for pid,remaining in capacity.items() if remaining>0} | resumed_ids | orphan_ids)
+                enforce_lane = _enforce_lane_ratio(config)
                 plan_reason = planning_reason(now=now, last_plan=last_plan,
                     terminal_since_plan=terminal_since_plan, terminal_threshold=config.replan_every_terminal_trials,
                     remaining_trials=sum(capacity.values()), low_watermark=config.queue_low_watermark,
                     active_jobs=len(inflight)+len(preparing)+len(fold_preparing)+len(building_datasets)+int(paper_future is not None),
                     available_program_slots=max(0,config.max_pending_programs-programs_waiting),
                     checkpoint_seconds=config.planning_checkpoint_seconds,
-                    lane_refill_required=_needs_lane_refill(capacity,search.programs,len(ledger.reserved_attempts())),
+                    lane_refill_required=_needs_lane_refill(capacity,search.programs,len(ledger.reserved_attempts()),enforce_lane_ratio=enforce_lane),
                     material_change=material_change)
                 needs_plan = plan_reason is not None
                 storage_waits=_storage_wait_summary(ledger,fold_state)
@@ -1780,7 +1822,7 @@ def run_expansion_campaign(config):
                             pending_program_limit=config.max_pending_programs,
                             completed_trial_index=[{"attempt_id":r["attempt_id"]} for r in terminal if r["status"]=="completed"],
                             available_new_program_slots=max(0,config.max_pending_programs-programs_waiting),
-                            next_required_lane=_lane(len(ledger.reserved_attempts())),
+                            next_required_lane=_lane(len(ledger.reserved_attempts())) if enforce_lane else None,
                             recent_planner_failures=_recent_planner_failures(directory),
                             dataset_registry={"states":[registry.get(value["request_id"]) for value in decisions.dataset_actions()],"building":list(item[0] for item in building_datasets.values()),"errors":dict(dataset_errors)},
                             capabilities=_capabilities(config,dataset,dataset_digest=digest,registry=registry))
@@ -2055,9 +2097,9 @@ def run_expansion_campaign(config):
                 while not stop_mode and len(inflight)<jobs and ramp.cap:
                     if config.max_trials is not None and core._success_count(ledger)+len(inflight)+len(ledger.pending_attempts())>=config.max_trials:
                         break
-                    lane = _lane(len(ledger.reserved_attempts()))
+                    lane = _lane(len(ledger.reserved_attempts())) if _enforce_lane_ratio(config) else None
                     allowed = [pid for pid in capacity if capacity[pid]>0 and pid in ready and fold_state.is_ready(_dependency_request(search.programs[pid].recipe,contexts[pid],directory,revision,environment)[0]) and pid not in {row["payload"]["program_id"] for row in ledger.pending_attempts()} and
-                               core._portfolio_identity(search.programs[pid].recipe,"expansion_v6")["lane"]==lane]
+                               (lane is None or core._portfolio_identity(search.programs[pid].recipe,"expansion_v6")["lane"]==lane)]
                     order = fair_program_order(allowed,ledger.reserved_attempts())
                     estimates = {}
                     workloads = {}
@@ -2148,6 +2190,12 @@ def run_expansion_campaign(config):
                         "load_one_minute_percent":100*psutil.getloadavg()[0]/(psutil.cpu_count() or 1),
                         "available_ram_gib":host.available/1024**3,"cgroup":cgroup}}
                 core._write_json_atomic(directory/"status.json",status)
+                if getattr(config, "research_policy", None) == "self_learning_v2":
+                    try:
+                        from .research_health import write_semantic_health
+                        write_semantic_health(directory, status=status)
+                    except Exception:
+                        pass
                 if now-last_snapshot>=30:
                     discipline = lifecycle_snapshot(directory,search,retired,
                         remaining_capacity=capacity,references=references)
@@ -2337,11 +2385,17 @@ def _recent_planner_failures(directory, limit=5):
     return failures
 
 
+def _enforce_lane_ratio(config):
+    return getattr(config, "research_policy", "expansion_v6") != "self_learning_v2"
+
+
 def _lane(index):
     return "benter" if round(4*(index+1)/5)>round(4*index/5) else "experimental"
 
 
-def _needs_lane_refill(capacity,programs,attempt_count):
+def _needs_lane_refill(capacity,programs,attempt_count,*,enforce_lane_ratio=True):
+    if not enforce_lane_ratio:
+        return False
     required = _lane(attempt_count)
     return not any(remaining>0 and core._portfolio_identity(programs[pid].recipe,"expansion_v6")["lane"]==required
                    for pid,remaining in capacity.items())
@@ -2374,6 +2428,17 @@ def _planner_spend(directory,*,reserved_decision_ids=(),fallback_decisions=(),in
         payload = core._read_json(path)
         cost = normalize_openrouter_usage(payload.get("response"))["total_cost_usd"]
         receipts.setdefault(decision_id,{})[path.stem] = cost if cost is not None and math.isfinite(cost) else None
+    supplements_dir = directory / "planner-billing-supplements"
+    if supplements_dir.is_dir():
+        for path in supplements_dir.glob("D*-*.json"):
+            decision_id = path.stem.rsplit("-", 1)[0]
+            existing = receipts.get(decision_id, {}).get(path.stem)
+            if existing is not None:
+                continue  # Never overwrite or double-count an already-costed physical receipt.
+            payload = core._read_json(path)
+            cost = normalize_openrouter_usage(payload.get("response"))["total_cost_usd"]
+            if cost is not None and math.isfinite(cost):
+                receipts.setdefault(decision_id, {})[path.stem] = cost
     transport = {}
     for path in (directory/"planner-transport").glob("D*-*.json"):
         decision_id = path.stem.rsplit("-",1)[0]
@@ -2391,7 +2456,7 @@ def _planner_spend(directory,*,reserved_decision_ids=(),fallback_decisions=(),in
             usage = payload.get(key,{}) if isinstance(payload,dict) else {}
             usage = usage if isinstance(usage,dict) else {}
             cost = usage.get("total_cost_usd")
-            fixture = usage.get("cost_status") == "fixture"
+            fixture = usage.get("cost_status") in {"fixture", "external_session_not_api"}
             if not fixture and (cost is not None or usage.get("cost_status") == "reported"):
                 claimed_cost.add(path.stem)
             if cost is not None and (isinstance(cost,bool) or not isinstance(cost,(float,int)) or not math.isfinite(cost) or cost < 0):
@@ -2416,7 +2481,7 @@ def _planner_spend(directory,*,reserved_decision_ids=(),fallback_decisions=(),in
         usage=payload.get('planner_usage') or {}
         cost=usage.get('total_cost_usd')
         if isinstance(cost,bool) or not isinstance(cost,(int,float)) or not math.isfinite(cost) or cost<0:cost=None
-        fixture=usage.get('cost_status')=='fixture'
+        fixture=usage.get('cost_status') in {'fixture','external_session_not_api'}
         aggregates[identifier]=[(cost,fixture,payload.get('planner_response') is not None)]
         if cost is not None and not fixture:claimed_cost.add(identifier)
         if payload.get('planner_status')=='failed':failed.add(identifier)
@@ -2472,12 +2537,22 @@ def _planner_spend(directory,*,reserved_decision_ids=(),fallback_decisions=(),in
     for identifier in reserved_decision_ids:
         if not isinstance(identifier,str) or not identifier.strip():raise ValueError('Explicit reserved decision identity required')
         costs.setdefault(identifier,[None])
-    unresolved = sorted(key for key,values in costs.items() if None in values)
+    resolved_by_operator = set()
+    resolutions_dir = directory / "planner-billing-resolutions"
+    if resolutions_dir.is_dir():
+        for path in resolutions_dir.glob("D*.json"):
+            rec = core._read_json(path)
+            if isinstance(rec, dict) and rec.get("decision_id") == path.stem and rec.get("resolution_type") in {
+                "operator_accepted_unknown_cost", "confirmed_zero_charge"
+            }:
+                resolved_by_operator.add(path.stem)
+    unresolved = sorted(key for key,values in costs.items() if None in values and key not in resolved_by_operator)
     values = [value for row in costs.values() for value in row]
-    unknown = any(value is None for value in values)
+    unknown = bool(unresolved)
     known = sum(value for value in values if value is not None)
     return {"total_cost_usd":None if unknown else known,"known_spend_usd":known,"spend_unknown":unknown,
-            "unresolved_decision_ids":unresolved,"not_dispatched_decision_ids":sorted(unsent)}
+            "unresolved_decision_ids":unresolved,"operator_resolved_decision_ids":sorted(resolved_by_operator),
+            "not_dispatched_decision_ids":sorted(unsent)}
 
 
 def _unsent_failure_streak(directory):

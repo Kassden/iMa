@@ -162,6 +162,7 @@ class ResourceAdmission:
         self.last_blockers = {}
         aged = []
         feasible = []
+        active_disk_bytes = sum(r.disk_bytes for r in self.active.values() if isinstance(r, JobEstimate))
         for key,request in pending:
             if key in self.active:
                 continue
@@ -170,7 +171,18 @@ class ResourceAdmission:
                 self.last_blockers[key] = reasons
                 since = self.deferred_since.setdefault(key,now)
                 standalone = self._private(request)+sum(request.shared_artifacts.values())/GIB+self.resident_gib+self.emergency_gib
-                possible = request.cpu_threads <= self.cpu_threads and standalone <= self.ram_gib
+                disk_possible = (
+                    self.disk_headroom_bytes is None
+                    or not isinstance(request, JobEstimate)
+                    or request.disk_bytes <= self.disk_headroom_bytes + active_disk_bytes
+                )
+                # Only reserve/drain for an aged job when draining active work can actually make it admissible.
+                possible = (
+                    bool(self.active)
+                    and request.cpu_threads <= self.cpu_threads
+                    and standalone <= self.ram_gib
+                    and disk_possible
+                )
                 if possible and now-since >= self.aging_seconds and not {"max_expensive_fits","cold_expensive_family"}.intersection(reasons):
                     aged.append((since,key,request))
             else:

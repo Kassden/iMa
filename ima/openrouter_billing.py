@@ -105,11 +105,13 @@ def reconcile(campaign, api_key, *, revision, max_requests=3, timeout=15, client
     if not 1 <= max_requests <= 3 or not 0 < timeout <= 15:
         raise ValueError("Recovery bounds exceeded")
     calls, transports = campaign / "planner-calls", campaign / "planner-transport"
-    for directory in (calls, transports):
+    supplements = campaign / "planner-billing-supplements"
+    for directory in (calls, transports, supplements):
         if directory.is_symlink():
             raise ValueError("Receipt directories cannot be symlinks")
     calls.mkdir(exist_ok=True, mode=0o700)
-    report = {"recovered": [], "skipped": [], "unresolved": [], "requests": 0}
+    supplements.mkdir(exist_ok=True, mode=0o700)
+    report = {"recovered": [], "supplemented": [], "skipped": [], "unresolved": [], "requests": 0}
     cursor = campaign / ".billing-recovery-cursor.json"
     if cursor.is_symlink():
         raise ValueError("Recovery cursor cannot be a symlink")
@@ -156,9 +158,18 @@ def reconcile(campaign, api_key, *, revision, max_requests=3, timeout=15, client
                 if path.is_symlink() or not ATTEMPT.fullmatch(path.name) or int(path.stem.split("-")[1]) < 1:
                     raise ValueError("Unsafe physical-attempt path")
                 destination = calls / path.name
-                if destination.exists() or destination.is_symlink():
-                    report["skipped"].append(path.name)
-                    continue
+                supplement_dest = supplements / path.name
+                is_supplement = False
+                if destination.is_symlink() or supplement_dest.is_symlink():
+                    raise ValueError("Receipt destination cannot be a symlink")
+                if destination.exists():
+                    existing = json.loads(destination.read_text())
+                    existing_usage = existing.get("response", {}).get("usage", {}) if isinstance(existing, dict) else {}
+                    existing_cost = existing_usage.get("cost") if isinstance(existing_usage, dict) else None
+                    if existing_cost is not None or supplement_dest.exists():
+                        report["skipped"].append(path.name)
+                        continue
+                    is_supplement = True
                 transport = json.loads(path.read_text())
                 if not isinstance(transport, dict):
                     raise ValueError("Malformed transport record")
@@ -171,7 +182,10 @@ def reconcile(campaign, api_key, *, revision, max_requests=3, timeout=15, client
                 if len(identities) != 1:
                     raise ValueError("Ambiguous generation identity")
                 # In-flight generation charges are not final; let the response observer finish.
-                if not events or events[-1].get("phase") != "request_failed":
+                terminal_phase = events[-1].get("phase") if events else None
+                if not is_supplement and terminal_phase != "request_failed":
+                    continue
+                if is_supplement and terminal_phase not in {"response_complete", "request_failed"}:
                     continue
                 generation_id = identities.pop()
                 if not isinstance(generation_id, str) or not GENERATION.fullmatch(generation_id):
@@ -192,8 +206,14 @@ def reconcile(campaign, api_key, *, revision, max_requests=3, timeout=15, client
                 receipt = billing_receipt(response.json(), generation_id, transport, revision)
                 if json.loads(path.read_text()) != transport:
                     raise ValueError("Transport changed during reconciliation")
-                published = _publish(destination, receipt)
-                report["recovered" if published else "skipped"].append(path.name)
+                target = supplement_dest if is_supplement else destination
+                if is_supplement:
+                    receipt["billing_supplement"] = True
+                published = _publish(target, receipt)
+                if is_supplement:
+                    report["supplemented" if published else "skipped"].append(path.name)
+                else:
+                    report["recovered" if published else "skipped"].append(path.name)
             except (ValueError, OSError, httpx.HTTPError, TypeError, KeyError):
                 # Do not log provider bodies, request headers or exception text containing credentials.
                 report["unresolved"].append(path.name)
@@ -211,4 +231,45 @@ def reconcile(campaign, api_key, *, revision, max_requests=3, timeout=15, client
             finally:
                 if os.path.exists(temporary):
                     os.unlink(temporary)
+    if report["unresolved"]:
+        incident_path = campaign / "billing-incidents.json"
+        if not incident_path.is_symlink():
+            incident_payload = {
+                "schema_version": 1,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "unresolved_attempts": sorted(report["unresolved"]),
+                "action_required": "Verify provider billing status or write an explicit resolution receipt under planner-billing-resolutions/<decision_id>.json",
+            }
+            descriptor, temporary = tempfile.mkstemp(prefix=".billing-incident-", dir=campaign)
+            try:
+                with os.fdopen(descriptor, "w") as stream:
+                    json.dump(incident_payload, stream, indent=2)
+                    stream.write("\n")
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, incident_path)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
     return report
+
+
+def write_operator_resolution(campaign, decision_id, *, resolution_type, operator_note):
+    """Record an explicit, auditable operator decision for an unrecoverable billing hold."""
+    if resolution_type not in {"operator_accepted_unknown_cost", "confirmed_zero_charge"}:
+        raise ValueError("Unsupported billing resolution_type")
+    if not re.fullmatch(r"D[0-9]{6}\Z", str(decision_id)):
+        raise ValueError("Invalid decision_id")
+    campaign = Path(campaign)
+    resolutions = campaign / "planner-billing-resolutions"
+    resolutions.mkdir(exist_ok=True, mode=0o700)
+    target = resolutions / f"{decision_id}.json"
+    receipt = {
+        "schema_version": 1,
+        "decision_id": decision_id,
+        "resolution_type": resolution_type,
+        "operator_note": str(operator_note).strip(),
+        "resolved_at": datetime.now(timezone.utc).isoformat(),
+    }
+    _publish(target, receipt)
+    return receipt
