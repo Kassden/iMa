@@ -157,6 +157,61 @@ class ScientistOrchestratorTest(unittest.TestCase):
             sys_prompt = seen_payloads[0]["messages"][0]["content"]
             self.assertIn("NO 80/20 Benter lane quota", sys_prompt)
 
+    def test_repairs_invalid_json_after_exhausting_tool_turns(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            campaign = Path(tmp)
+            evidence = {"decision_id": "D000001", "evidence_id": "EV-1", "planning_reason": "startup_review"}
+            limits = {"trial_ceiling": 10, "max_new_programs": 4}
+            ctx = ScientistToolContext(campaign, evidence_bundle=evidence, limits=limits)
+
+            bad_decision = _valid_decision("D000001", "EV-1")
+            bad_decision["trial_budget"] = 4
+            bad_decision["programs"][0]["max_trials"] = 4  # invalid with fixed_parameters=True
+            good_decision = _valid_decision("D000001", "EV-1")
+
+            responses = [
+                {
+                    "id": "gen-tool-0",
+                    "usage": {"prompt_tokens": 500, "completion_tokens": 50, "cost": 0.005},
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {"id": "c1", "type": "function", "function": {"name": "get_belief_ledger", "arguments": "{}"}},
+                            ],
+                        }
+                    }],
+                },
+                {
+                    "id": "gen-final-bad",
+                    "usage": {"prompt_tokens": 700, "completion_tokens": 120, "cost": 0.007},
+                    "choices": [{"message": {"role": "assistant", "content": json.dumps(bad_decision)}}],
+                },
+                {
+                    "id": "gen-repair-good",
+                    "usage": {"prompt_tokens": 900, "completion_tokens": 120, "cost": 0.008},
+                    "choices": [{"message": {"role": "assistant", "content": json.dumps(good_decision)}}],
+                },
+            ]
+            idx = 0
+
+            def fake_post(url, payload, cfg):
+                nonlocal idx
+                resp = responses[idx]
+                idx += 1
+                return resp
+
+            cfg = OpenRouterConfig(api_key="test-key", model="deepseek/deepseek-v4.1-flash")
+            with patch.object(orch, "_post_json", side_effect=fake_post):
+                out = run_scientist_decision(
+                    evidence, limits, cfg, tool_context=ctx, max_tool_turns=1, max_repair_turns=2
+                )
+
+            self.assertEqual(out["decision"]["decision_id"], "D000001")
+            self.assertEqual(out["repair_count"], 1)
+            self.assertAlmostEqual(out["usage"]["total_cost_usd"], 0.02)
+
 
 if __name__ == "__main__":
     unittest.main()

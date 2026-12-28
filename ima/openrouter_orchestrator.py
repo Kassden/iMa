@@ -792,6 +792,7 @@ def run_scientist_decision(
     *,
     tool_context: Any,
     max_tool_turns: int = 6,
+    max_repair_turns: int = 3,
 ) -> dict[str, Any]:
     """Multi-turn, tool-backed scientist orchestrator for self_learning_v2.
 
@@ -815,7 +816,11 @@ def run_scientist_decision(
         "residual slice. Do not confuse untested_timeouts with falsified hypotheses.\n"
         "4. Feature definitions must be typed numeric ASTs (never executable Python); never use "
         "current-race outcomes, final odds, market probabilities, or targets as fundamental inputs.\n"
-        "5. Call validate_proposal_draft on your candidate PlannerDecision JSON before returning your "
+        "5. Schema rules: fixed_parameters=true requires max_trials=1 and search_space={}; when tuning "
+        "hyperparameters (max_trials>1 or non-empty search_space), set fixed_parameters=false and only "
+        "place keys from allowed_model_parameters[recipe.model.kind] in search_space (put blend settings "
+        "in recipe.blend.parameters, never in search_space).\n"
+        "6. Call validate_proposal_draft on your candidate PlannerDecision JSON before returning your "
         "final JSON response.\n"
         "When ready, respond with ONLY the final valid PlannerDecision JSON object (no markdown fences)."
     )
@@ -831,6 +836,7 @@ def run_scientist_decision(
         "available_new_program_slots": evidence_bundle.get("available_new_program_slots"),
         "remaining_program_capacity": evidence_bundle.get("remaining_program_capacity"),
         "belief_ledger": tool_context.get_belief_ledger(),
+        "allowed_model_parameters": MODEL_PARAMETER_CONTRACTS,
         "adapter_recipe_examples": adapter_recipe_examples(),
         "decision_schema": PlannerDecision.model_json_schema(),
     }
@@ -844,9 +850,11 @@ def run_scientist_decision(
     tool_trace: list[dict[str, Any]] = []
     started = time.monotonic()
     last_response: dict[str, Any] = {}
+    tool_turns_used = 0
+    repair_count = 0
 
-    for turn in range(max_tool_turns + 1):
-        allow_tools = turn < max_tool_turns
+    for turn in range(max_tool_turns + max_repair_turns + 1):
+        allow_tools = tool_turns_used < max_tool_turns and repair_count == 0
         payload: dict[str, Any] = {
             "model": config.model,
             "messages": messages,
@@ -869,6 +877,7 @@ def run_scientist_decision(
         tool_calls = message.get("tool_calls") if isinstance(message, dict) else None
 
         if allow_tools and isinstance(tool_calls, list) and tool_calls:
+            tool_turns_used += 1
             messages.append({
                 "role": "assistant",
                 "content": message.get("content") or "",
@@ -897,6 +906,9 @@ def run_scientist_decision(
         try:
             raw = _json_message_from_response(response)
             raw = _reconcile_decision_budget(raw, limits)
+            preflight = tool_context.validate_proposal_draft(decision=raw)
+            if not preflight.get("valid"):
+                raise ValueError(json.dumps(preflight.get("errors") or preflight, separators=(",", ":")))
             decision = PlannerDecision.model_validate(raw)
             if decision.decision_id != evidence_bundle["decision_id"] or decision.evidence_id != evidence_bundle["evidence_id"]:
                 raise ValueError("Decision identity or evidence watermark mismatch")
@@ -910,18 +922,25 @@ def run_scientist_decision(
                 "raw_response": last_response,
                 "planning_wall_seconds": time.monotonic() - started,
                 "tool_trace": tool_trace,
-                "repair_count": 0,
+                "repair_count": repair_count,
             }
         except Exception as exc:
-            if not allow_tools:
+            repair_count += 1
+            if repair_count > max_repair_turns:
                 raise OpenRouterError(f"Invalid self_learning_v2 scientist decision: {exc}") from exc
             messages.append({"role": "assistant", "content": message.get("content") or ""})
             messages.append({
                 "role": "user",
                 "content": json.dumps({
                     "task": "repair_scientist_decision",
-                    "error": str(exc)[:1500],
-                    "instruction": "Call validate_proposal_draft or return corrected PlannerDecision JSON.",
+                    "error": str(exc)[:2000],
+                    "allowed_model_parameters": MODEL_PARAMETER_CONTRACTS,
+                    "instruction": (
+                        "Return ONLY the corrected PlannerDecision JSON object. "
+                        "Remember: fixed_parameters=true requires max_trials=1 and search_space={}; "
+                        "for max_trials>1 or non-empty search_space set fixed_parameters=false and "
+                        "only use parameter names listed in allowed_model_parameters[recipe.model.kind]."
+                    ),
                 }, separators=(",", ":")),
             })
 
