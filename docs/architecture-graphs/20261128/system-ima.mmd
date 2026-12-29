@@ -1,0 +1,471 @@
+flowchart LR
+  ima___init___py["ima/__init__.py"]
+  ima_authenticated_execution_py["ima/authenticated_execution.py"]
+  ima_auxiliary_py["ima/auxiliary.py"]
+  ima_betting_contracts_py["ima/betting_contracts.py"]
+  ima_betting_ev_py["ima/betting_ev.py"]
+  ima_betting_settlement_py["ima/betting_settlement.py"]
+  ima_betting_stakes_py["ima/betting_stakes.py"]
+  ima_campaign_throughput_policy_py["ima/campaign_throughput_policy.py"]
+  ima_data_py["ima/data.py"]
+  ima_dataset_delta_py["ima/dataset_delta.py"]
+  ima_dataset_registry_py["ima/dataset_registry.py"]
+  ima_dataset_specs_py["ima/dataset_specs.py"]
+  ima_domain_py["ima/domain.py"]
+  ima_event_evidence_audit_py["ima/event_evidence_audit.py"]
+  ima_execution_py["ima/execution.py"]
+  ima_experiment_discipline_py["ima/experiment_discipline.py"]
+  ima_experiments_py["ima/experiments.py"]
+  ima_feature_analysis_py["ima/feature_analysis.py"]
+  ima_feature_candidates_py["ima/feature_candidates.py"]
+  ima_feature_definitions_py["ima/feature_definitions.py"]
+  ima_feature_discovery_specs_py["ima/feature_discovery_specs.py"]
+  ima_feature_exploration_py["ima/feature_exploration.py"]
+  ima_feature_expressions_py["ima/feature_expressions.py"]
+  ima_feature_lifecycle_py["ima/feature_lifecycle.py"]
+  ima_feature_program_py["ima/feature_program.py"]
+  ima_feature_promotion_py["ima/feature_promotion.py"]
+  ima_feature_residuals_py["ima/feature_residuals.py"]
+  ima_feature_screening_py["ima/feature_screening.py"]
+  ima_feature_sets_py["ima/feature_sets.py"]
+  ima_feature_studies_py["ima/feature_studies.py"]
+  ima_historical_events_py["ima/historical_events.py"]
+  ima_historical_sources_py["ima/historical_sources.py"]
+  ima_inference_py["ima/inference.py"]
+  ima_ledger_py["ima/ledger.py"]
+  ima_market_py["ima/market.py"]
+  ima_mlflow_tracking_py["ima/mlflow_tracking.py"]
+  ima_modeling_py["ima/modeling.py"]
+  ima_openrouter_billing_py["ima/openrouter_billing.py"]
+  ima_openrouter_orchestrator_py["ima/openrouter_orchestrator.py"]
+  ima_openrouter_transport_py["ima/openrouter_transport.py"]
+  ima_operations_py["ima/operations.py"]
+  ima_optimizer_py["ima/optimizer.py"]
+  ima_performance_distributions_py["ima/performance_distributions.py"]
+  ima_performance_probit_py["ima/performance_probit.py"]
+  ima_pipeline_graph_py["ima/pipeline_graph.py"]
+  ima_pipeline_transparency_py["ima/pipeline_transparency.py"]
+  ima_planner_request_guard_py["ima/planner_request_guard.py"]
+  ima_pool_selection_py["ima/pool_selection.py"]
+  ima_pools_py["ima/pools.py"]
+  ima_prediction_store_py["ima/prediction_store.py"]
+  ima_probabilistic_adapters_py["ima/probabilistic_adapters.py"]
+  ima_probability_pool_search_py["ima/probability_pool_search.py"]
+  ima_probit_runtime_policy_py["ima/probit_runtime_policy.py"]
+  ima_proposal_audit_py["ima/proposal_audit.py"]
+  ima_rank_distributions_py["ima/rank_distributions.py"]
+  ima_registry_py["ima/registry.py"]
+  ima_research_betting_py["ima/research_betting.py"]
+  ima_research_cache_capacity_py["ima/research_cache_capacity.py"]
+  ima_research_cache_catalog_py["ima/research_cache_catalog.py"]
+  ima_research_cache_policy_py["ima/research_cache_policy.py"]
+  ima_research_confirmation_py["ima/research_confirmation.py"]
+  ima_research_control_py["ima/research_control.py"]
+  ima_research_controller_py["ima/research_controller.py"]
+  ima_research_dataset_capacity_py["ima/research_dataset_capacity.py"]
+  ima_research_evaluation_py["ima/research_evaluation.py"]
+  ima_research_evidence_py["ima/research_evidence.py"]
+  ima_research_executor_py["ima/research_executor.py"]
+  ima_research_expansion_py["ima/research_expansion.py"]
+  ima_research_external_planner_py["ima/research_external_planner.py"]
+  ima_research_hypotheses_py["ima/research_hypotheses.py"]
+  ima_research_journal_py["ima/research_journal.py"]
+  ima_research_lifecycle_py["ima/research_lifecycle.py"]
+  ima_research_meeting_study_py["ima/research_meeting_study.py"]
+  ima_research_memo_py["ima/research_memo.py"]
+  ima_research_model_package_py["ima/research_model_package.py"]
+  ima_research_models_py["ima/research_models.py"]
+  ima_research_object_lifecycle_py["ima/research_object_lifecycle.py"]
+  ima_research_objects_py["ima/research_objects.py"]
+  ima_research_planner_context_py["ima/research_planner_context.py"]
+  ima_research_planner_examples_py["ima/research_planner_examples.py"]
+  ima_research_planning_py["ima/research_planning.py"]
+  ima_research_pooling_py["ima/research_pooling.py"]
+  ima_research_preparation_py["ima/research_preparation.py"]
+  ima_research_publication_py["ima/research_publication.py"]
+  ima_research_reclaim_inspection_py["ima/research_reclaim_inspection.py"]
+  ima_research_reclaim_isolation_py["ima/research_reclaim_isolation.py"]
+  ima_research_resources_py["ima/research_resources.py"]
+  ima_research_runtime_history_py["ima/research_runtime_history.py"]
+  ima_research_runtime_preflight_py["ima/research_runtime_preflight.py"]
+  ima_research_scheduler_py["ima/research_scheduler.py"]
+  ima_research_search_py["ima/research_search.py"]
+  ima_research_specs_py["ima/research_specs.py"]
+  ima_research_sqlite_py["ima/research_sqlite.py"]
+  ima_research_storage_py["ima/research_storage.py"]
+  ima_research_store_py["ima/research_store.py"]
+  ima_research_study_seal_py["ima/research_study_seal.py"]
+  ima_research_summary_py["ima/research_summary.py"]
+  ima_research_targets_py["ima/research_targets.py"]
+  ima_research_telemetry_py["ima/research_telemetry.py"]
+  ima_research_transforms_py["ima/research_transforms.py"]
+  ima_research_v5_py["ima/research_v5.py"]
+  ima_research_worker_runtime_py["ima/research_worker_runtime.py"]
+  ima_rich_features_py["ima/rich_features.py"]
+  ima_season_evaluation_py["ima/season_evaluation.py"]
+  ima_season_features_py["ima/season_features.py"]
+  ima_simulator_py["ima/simulator.py"]
+  ima_snapshot_input_inventory_py["ima/snapshot_input_inventory.py"]
+  ima_speed_features_py["ima/speed_features.py"]
+  ima_strategy_py["ima/strategy.py"]
+  ima_training_py["ima/training.py"]
+  ima_authenticated_execution_py --> ima_domain_py
+  ima_auxiliary_py --> ima_data_py
+  ima_auxiliary_py --> ima_feature_sets_py
+  ima_betting_contracts_py --> ima_pools_py
+  ima_betting_ev_py --> ima_betting_contracts_py
+  ima_betting_ev_py --> ima_betting_settlement_py
+  ima_betting_ev_py --> ima_pools_py
+  ima_betting_ev_py --> ima_rank_distributions_py
+  ima_betting_settlement_py --> ima_betting_contracts_py
+  ima_betting_stakes_py --> ima_betting_contracts_py
+  ima_betting_stakes_py --> ima_betting_ev_py
+  ima_betting_stakes_py --> ima_betting_settlement_py
+  ima_campaign_throughput_policy_py --> ima___init___py
+  ima_campaign_throughput_policy_py --> ima_research_expansion_py
+  ima_campaign_throughput_policy_py --> ima_research_resources_py
+  ima_campaign_throughput_policy_py --> ima_research_scheduler_py
+  ima_dataset_delta_py --> ima_feature_expressions_py
+  ima_dataset_delta_py --> ima_feature_lifecycle_py
+  ima_dataset_delta_py --> ima_research_dataset_capacity_py
+  ima_dataset_delta_py --> ima_research_storage_py
+  ima_dataset_registry_py --> ima_dataset_delta_py
+  ima_dataset_registry_py --> ima_dataset_specs_py
+  ima_dataset_registry_py --> ima_feature_definitions_py
+  ima_dataset_registry_py --> ima_feature_sets_py
+  ima_dataset_registry_py --> ima_historical_events_py
+  ima_dataset_registry_py --> ima_research_controller_py
+  ima_dataset_registry_py --> ima_research_dataset_capacity_py
+  ima_dataset_registry_py --> ima_research_evaluation_py
+  ima_dataset_registry_py --> ima_research_objects_py
+  ima_dataset_registry_py --> ima_research_storage_py
+  ima_dataset_registry_py --> ima_research_targets_py
+  ima_dataset_registry_py --> ima_rich_features_py
+  ima_dataset_registry_py --> ima_speed_features_py
+  ima_execution_py --> ima_domain_py
+  ima_experiment_discipline_py --> ima_proposal_audit_py
+  ima_experiment_discipline_py --> ima_research_search_py
+  ima_experiment_discipline_py --> ima_research_telemetry_py
+  ima_experiments_py --> ima_data_py
+  ima_experiments_py --> ima_feature_sets_py
+  ima_experiments_py --> ima_mlflow_tracking_py
+  ima_experiments_py --> ima_modeling_py
+  ima_experiments_py --> ima_pipeline_transparency_py
+  ima_experiments_py --> ima_pools_py
+  ima_experiments_py --> ima_research_evaluation_py
+  ima_experiments_py --> ima_research_specs_py
+  ima_feature_analysis_py --> ima_feature_sets_py
+  ima_feature_analysis_py --> ima_modeling_py
+  ima_feature_candidates_py --> ima_feature_definitions_py
+  ima_feature_candidates_py --> ima_feature_expressions_py
+  ima_feature_candidates_py --> ima_feature_lifecycle_py
+  ima_feature_definitions_py --> ima_feature_discovery_specs_py
+  ima_feature_definitions_py --> ima_feature_expressions_py
+  ima_feature_definitions_py --> ima_research_storage_py
+  ima_feature_exploration_py --> ima___init___py
+  ima_feature_exploration_py --> ima_dataset_registry_py
+  ima_feature_exploration_py --> ima_feature_candidates_py
+  ima_feature_exploration_py --> ima_feature_definitions_py
+  ima_feature_exploration_py --> ima_feature_lifecycle_py
+  ima_feature_exploration_py --> ima_feature_promotion_py
+  ima_feature_exploration_py --> ima_feature_studies_py
+  ima_feature_exploration_py --> ima_modeling_py
+  ima_feature_exploration_py --> ima_research_controller_py
+  ima_feature_exploration_py --> ima_research_evaluation_py
+  ima_feature_exploration_py --> ima_research_executor_py
+  ima_feature_exploration_py --> ima_research_publication_py
+  ima_feature_exploration_py --> ima_research_specs_py
+  ima_feature_exploration_py --> ima_research_sqlite_py
+  ima_feature_exploration_py --> ima_research_storage_py
+  ima_feature_exploration_py --> ima_research_worker_runtime_py
+  ima_feature_lifecycle_py --> ima_dataset_delta_py
+  ima_feature_lifecycle_py --> ima_dataset_registry_py
+  ima_feature_lifecycle_py --> ima_feature_definitions_py
+  ima_feature_lifecycle_py --> ima_feature_expressions_py
+  ima_feature_lifecycle_py --> ima_research_storage_py
+  ima_feature_lifecycle_py --> ima_research_targets_py
+  ima_feature_program_py --> ima_feature_discovery_specs_py
+  ima_feature_program_py --> ima_feature_expressions_py
+  ima_feature_program_py --> ima_research_cache_capacity_py
+  ima_feature_program_py --> ima_research_storage_py
+  ima_feature_promotion_py --> ima_dataset_delta_py
+  ima_feature_promotion_py --> ima_dataset_registry_py
+  ima_feature_promotion_py --> ima_experiment_discipline_py
+  ima_feature_promotion_py --> ima_feature_lifecycle_py
+  ima_feature_promotion_py --> ima_feature_studies_py
+  ima_feature_promotion_py --> ima_pipeline_graph_py
+  ima_feature_promotion_py --> ima_research_executor_py
+  ima_feature_promotion_py --> ima_research_specs_py
+  ima_feature_promotion_py --> ima_research_telemetry_py
+  ima_feature_residuals_py --> ima_feature_discovery_specs_py
+  ima_feature_screening_py --> ima_feature_discovery_specs_py
+  ima_feature_sets_py --> ima_data_py
+  ima_inference_py --> ima_data_py
+  ima_inference_py --> ima_feature_sets_py
+  ima_inference_py --> ima_modeling_py
+  ima_inference_py --> ima_pools_py
+  ima_ledger_py --> ima_domain_py
+  ima_mlflow_tracking_py --> ima_research_model_package_py
+  ima_mlflow_tracking_py --> ima_research_storage_py
+  ima_modeling_py --> ima_data_py
+  ima_modeling_py --> ima_feature_sets_py
+  ima_openrouter_orchestrator_py --> ima_dataset_specs_py
+  ima_openrouter_orchestrator_py --> ima_experiments_py
+  ima_openrouter_orchestrator_py --> ima_feature_definitions_py
+  ima_openrouter_orchestrator_py --> ima_openrouter_transport_py
+  ima_openrouter_orchestrator_py --> ima_proposal_audit_py
+  ima_openrouter_orchestrator_py --> ima_research_expansion_py
+  ima_openrouter_orchestrator_py --> ima_research_planner_context_py
+  ima_openrouter_orchestrator_py --> ima_research_planner_examples_py
+  ima_openrouter_orchestrator_py --> ima_research_specs_py
+  ima_operations_py --> ima_registry_py
+  ima_operations_py --> ima_training_py
+  ima_optimizer_py --> ima_data_py
+  ima_optimizer_py --> ima_experiments_py
+  ima_optimizer_py --> ima_mlflow_tracking_py
+  ima_optimizer_py --> ima_openrouter_orchestrator_py
+  ima_optimizer_py --> ima_research_controller_py
+  ima_optimizer_py --> ima_research_resources_py
+  ima_optimizer_py --> ima_research_runtime_preflight_py
+  ima_optimizer_py --> ima_research_search_py
+  ima_performance_distributions_py --> ima_probabilistic_adapters_py
+  ima_performance_probit_py --> ima_performance_distributions_py
+  ima_performance_probit_py --> ima_research_storage_py
+  ima_pipeline_graph_py --> ima_feature_sets_py
+  ima_pipeline_graph_py --> ima_modeling_py
+  ima_pipeline_graph_py --> ima_performance_distributions_py
+  ima_pipeline_graph_py --> ima_performance_probit_py
+  ima_pipeline_graph_py --> ima_pool_selection_py
+  ima_pipeline_graph_py --> ima_prediction_store_py
+  ima_pipeline_graph_py --> ima_probabilistic_adapters_py
+  ima_pipeline_graph_py --> ima_research_models_py
+  ima_pipeline_graph_py --> ima_research_pooling_py
+  ima_pipeline_transparency_py --> ima_data_py
+  ima_pipeline_transparency_py --> ima_feature_sets_py
+  ima_planner_request_guard_py --> ima___init___py
+  ima_planner_request_guard_py --> ima_experiment_discipline_py
+  ima_planner_request_guard_py --> ima_openrouter_orchestrator_py
+  ima_planner_request_guard_py --> ima_pipeline_graph_py
+  ima_planner_request_guard_py --> ima_proposal_audit_py
+  ima_planner_request_guard_py --> ima_research_expansion_py
+  ima_planner_request_guard_py --> ima_research_planner_context_py
+  ima_pool_selection_py --> ima_feature_sets_py
+  ima_pool_selection_py --> ima_pipeline_graph_py
+  ima_pool_selection_py --> ima_prediction_store_py
+  ima_pool_selection_py --> ima_research_specs_py
+  ima_pool_selection_py --> ima_research_storage_py
+  ima_prediction_store_py --> ima_research_storage_py
+  ima_probabilistic_adapters_py --> ima_modeling_py
+  ima_probabilistic_adapters_py --> ima_performance_distributions_py
+  ima_probabilistic_adapters_py --> ima_performance_probit_py
+  ima_probabilistic_adapters_py --> ima_rank_distributions_py
+  ima_probabilistic_adapters_py --> ima_research_models_py
+  ima_probability_pool_search_py --> ima_modeling_py
+  ima_probit_runtime_policy_py --> ima_research_resources_py
+  ima_proposal_audit_py --> ima_pipeline_graph_py
+  ima_proposal_audit_py --> ima_research_search_py
+  ima_proposal_audit_py --> ima_research_specs_py
+  ima_rank_distributions_py --> ima_performance_distributions_py
+  ima_research_betting_py --> ima_betting_contracts_py
+  ima_research_betting_py --> ima_betting_ev_py
+  ima_research_betting_py --> ima_betting_stakes_py
+  ima_research_betting_py --> ima_probabilistic_adapters_py
+  ima_research_betting_py --> ima_research_publication_py
+  ima_research_cache_capacity_py --> ima_research_preparation_py
+  ima_research_cache_capacity_py --> ima_research_storage_py
+  ima_research_cache_catalog_py --> ima___init___py
+  ima_research_cache_catalog_py --> ima_research_preparation_py
+  ima_research_cache_catalog_py --> ima_research_storage_py
+  ima_research_cache_policy_py --> ima_research_storage_py
+  ima_research_confirmation_py --> ima_research_sqlite_py
+  ima_research_confirmation_py --> ima_research_storage_py
+  ima_research_control_py --> ima_research_storage_py
+  ima_research_controller_py --> ima_dataset_delta_py
+  ima_research_controller_py --> ima_feature_sets_py
+  ima_research_controller_py --> ima_mlflow_tracking_py
+  ima_research_controller_py --> ima_openrouter_orchestrator_py
+  ima_research_controller_py --> ima_pipeline_graph_py
+  ima_research_controller_py --> ima_research_evaluation_py
+  ima_research_controller_py --> ima_research_executor_py
+  ima_research_controller_py --> ima_research_expansion_py
+  ima_research_controller_py --> ima_research_resources_py
+  ima_research_controller_py --> ima_research_search_py
+  ima_research_controller_py --> ima_research_specs_py
+  ima_research_controller_py --> ima_research_storage_py
+  ima_research_controller_py --> ima_research_store_py
+  ima_research_controller_py --> ima_research_v5_py
+  ima_research_controller_py --> ima_rich_features_py
+  ima_research_evaluation_py --> ima_modeling_py
+  ima_research_evaluation_py --> ima_research_targets_py
+  ima_research_executor_py --> ima_data_py
+  ima_research_executor_py --> ima_dataset_delta_py
+  ima_research_executor_py --> ima_dataset_registry_py
+  ima_research_executor_py --> ima_feature_definitions_py
+  ima_research_executor_py --> ima_feature_discovery_specs_py
+  ima_research_executor_py --> ima_feature_expressions_py
+  ima_research_executor_py --> ima_feature_program_py
+  ima_research_executor_py --> ima_feature_residuals_py
+  ima_research_executor_py --> ima_feature_screening_py
+  ima_research_executor_py --> ima_feature_sets_py
+  ima_research_executor_py --> ima_modeling_py
+  ima_research_executor_py --> ima_performance_probit_py
+  ima_research_executor_py --> ima_pipeline_graph_py
+  ima_research_executor_py --> ima_pipeline_transparency_py
+  ima_research_executor_py --> ima_prediction_store_py
+  ima_research_executor_py --> ima_probabilistic_adapters_py
+  ima_research_executor_py --> ima_research_controller_py
+  ima_research_executor_py --> ima_research_dataset_capacity_py
+  ima_research_executor_py --> ima_research_evaluation_py
+  ima_research_executor_py --> ima_research_model_package_py
+  ima_research_executor_py --> ima_research_models_py
+  ima_research_executor_py --> ima_research_preparation_py
+  ima_research_executor_py --> ima_research_specs_py
+  ima_research_executor_py --> ima_research_storage_py
+  ima_research_executor_py --> ima_research_targets_py
+  ima_research_executor_py --> ima_research_transforms_py
+  ima_research_expansion_py --> ima___init___py
+  ima_research_expansion_py --> ima_dataset_registry_py
+  ima_research_expansion_py --> ima_dataset_specs_py
+  ima_research_expansion_py --> ima_experiment_discipline_py
+  ima_research_expansion_py --> ima_feature_definitions_py
+  ima_research_expansion_py --> ima_feature_discovery_specs_py
+  ima_research_expansion_py --> ima_feature_program_py
+  ima_research_expansion_py --> ima_openrouter_orchestrator_py
+  ima_research_expansion_py --> ima_openrouter_transport_py
+  ima_research_expansion_py --> ima_pipeline_graph_py
+  ima_research_expansion_py --> ima_research_betting_py
+  ima_research_expansion_py --> ima_research_control_py
+  ima_research_expansion_py --> ima_research_controller_py
+  ima_research_expansion_py --> ima_research_dataset_capacity_py
+  ima_research_expansion_py --> ima_research_evaluation_py
+  ima_research_expansion_py --> ima_research_executor_py
+  ima_research_expansion_py --> ima_research_external_planner_py
+  ima_research_expansion_py --> ima_research_hypotheses_py
+  ima_research_expansion_py --> ima_research_memo_py
+  ima_research_expansion_py --> ima_research_planning_py
+  ima_research_expansion_py --> ima_research_preparation_py
+  ima_research_expansion_py --> ima_research_publication_py
+  ima_research_expansion_py --> ima_research_resources_py
+  ima_research_expansion_py --> ima_research_runtime_history_py
+  ima_research_expansion_py --> ima_research_scheduler_py
+  ima_research_expansion_py --> ima_research_search_py
+  ima_research_expansion_py --> ima_research_specs_py
+  ima_research_expansion_py --> ima_research_sqlite_py
+  ima_research_expansion_py --> ima_research_storage_py
+  ima_research_expansion_py --> ima_research_store_py
+  ima_research_expansion_py --> ima_research_summary_py
+  ima_research_expansion_py --> ima_research_targets_py
+  ima_research_expansion_py --> ima_research_telemetry_py
+  ima_research_expansion_py --> ima_research_v5_py
+  ima_research_expansion_py --> ima_research_worker_runtime_py
+  ima_research_external_planner_py --> ima_research_expansion_py
+  ima_research_hypotheses_py --> ima_research_sqlite_py
+  ima_research_hypotheses_py --> ima_research_store_py
+  ima_research_journal_py --> ima_research_storage_py
+  ima_research_lifecycle_py --> ima___init___py
+  ima_research_lifecycle_py --> ima_feature_lifecycle_py
+  ima_research_lifecycle_py --> ima_feature_promotion_py
+  ima_research_lifecycle_py --> ima_mlflow_tracking_py
+  ima_research_lifecycle_py --> ima_performance_probit_py
+  ima_research_lifecycle_py --> ima_probit_runtime_policy_py
+  ima_research_lifecycle_py --> ima_research_controller_py
+  ima_research_lifecycle_py --> ima_research_executor_py
+  ima_research_lifecycle_py --> ima_research_expansion_py
+  ima_research_lifecycle_py --> ima_research_resources_py
+  ima_research_lifecycle_py --> ima_research_worker_runtime_py
+  ima_research_meeting_study_py --> ima_research_confirmation_py
+  ima_research_meeting_study_py --> ima_research_model_package_py
+  ima_research_model_package_py --> ima_data_py
+  ima_research_model_package_py --> ima_feature_definitions_py
+  ima_research_model_package_py --> ima_feature_program_py
+  ima_research_model_package_py --> ima_pool_selection_py
+  ima_research_model_package_py --> ima_research_controller_py
+  ima_research_model_package_py --> ima_research_specs_py
+  ima_research_model_package_py --> ima_research_storage_py
+  ima_research_models_py --> ima_feature_sets_py
+  ima_research_models_py --> ima_modeling_py
+  ima_research_models_py --> ima_research_evaluation_py
+  ima_research_models_py --> ima_research_targets_py
+  ima_research_object_lifecycle_py --> ima_research_objects_py
+  ima_research_object_lifecycle_py --> ima_research_storage_py
+  ima_research_objects_py --> ima_research_dataset_capacity_py
+  ima_research_objects_py --> ima_research_object_lifecycle_py
+  ima_research_objects_py --> ima_research_storage_py
+  ima_research_planner_context_py --> ima_experiment_discipline_py
+  ima_research_planner_context_py --> ima_proposal_audit_py
+  ima_research_planning_py --> ima_research_telemetry_py
+  ima_research_pooling_py --> ima_pool_selection_py
+  ima_research_pooling_py --> ima_prediction_store_py
+  ima_research_preparation_py --> ima_feature_screening_py
+  ima_research_preparation_py --> ima_research_cache_capacity_py
+  ima_research_preparation_py --> ima_research_cache_policy_py
+  ima_research_preparation_py --> ima_research_controller_py
+  ima_research_preparation_py --> ima_research_storage_py
+  ima_research_publication_py --> ima_research_controller_py
+  ima_research_publication_py --> ima_research_executor_py
+  ima_research_publication_py --> ima_research_lifecycle_py
+  ima_research_publication_py --> ima_research_specs_py
+  ima_research_reclaim_isolation_py --> ima_research_reclaim_inspection_py
+  ima_research_runtime_history_py --> ima_research_resources_py
+  ima_research_scheduler_py --> ima_research_resources_py
+  ima_research_search_py --> ima_feature_sets_py
+  ima_research_search_py --> ima_pipeline_graph_py
+  ima_research_search_py --> ima_research_controller_py
+  ima_research_search_py --> ima_research_journal_py
+  ima_research_search_py --> ima_research_specs_py
+  ima_research_specs_py --> ima_experiments_py
+  ima_research_specs_py --> ima_feature_definitions_py
+  ima_research_specs_py --> ima_feature_discovery_specs_py
+  ima_research_specs_py --> ima_feature_sets_py
+  ima_research_specs_py --> ima_pipeline_graph_py
+  ima_research_specs_py --> ima_pool_selection_py
+  ima_research_specs_py --> ima_research_targets_py
+  ima_research_specs_py --> ima_research_transforms_py
+  ima_research_sqlite_py --> ima___init___py
+  ima_research_sqlite_py --> ima_research_storage_py
+  ima_research_storage_py --> ima_research_preparation_py
+  ima_research_store_py --> ima_research_sqlite_py
+  ima_research_store_py --> ima_research_storage_py
+  ima_research_study_seal_py --> ima_research_confirmation_py
+  ima_research_targets_py --> ima_data_py
+  ima_research_telemetry_py --> ima_mlflow_tracking_py
+  ima_research_telemetry_py --> ima_research_controller_py
+  ima_research_telemetry_py --> ima_research_sqlite_py
+  ima_research_telemetry_py --> ima_research_storage_py
+  ima_research_telemetry_py --> ima_research_store_py
+  ima_research_telemetry_py --> ima_research_summary_py
+  ima_research_v5_py --> ima___init___py
+  ima_research_v5_py --> ima_feature_discovery_specs_py
+  ima_research_v5_py --> ima_feature_studies_py
+  ima_research_v5_py --> ima_mlflow_tracking_py
+  ima_research_v5_py --> ima_openrouter_orchestrator_py
+  ima_research_v5_py --> ima_research_controller_py
+  ima_research_v5_py --> ima_research_executor_py
+  ima_research_v5_py --> ima_research_hypotheses_py
+  ima_research_v5_py --> ima_research_scheduler_py
+  ima_research_v5_py --> ima_research_search_py
+  ima_research_v5_py --> ima_research_specs_py
+  ima_research_v5_py --> ima_research_store_py
+  ima_research_worker_runtime_py --> ima___init___py
+  ima_research_worker_runtime_py --> ima_probit_runtime_policy_py
+  ima_research_worker_runtime_py --> ima_research_publication_py
+  ima_research_worker_runtime_py --> ima_research_resources_py
+  ima_research_worker_runtime_py --> ima_research_storage_py
+  ima_rich_features_py --> ima_data_py
+  ima_rich_features_py --> ima_feature_sets_py
+  ima_season_evaluation_py --> ima_pools_py
+  ima_season_features_py --> ima_feature_sets_py
+  ima_season_features_py --> ima_historical_events_py
+  ima_season_features_py --> ima_rich_features_py
+  ima_season_features_py --> ima_speed_features_py
+  ima_simulator_py --> ima_auxiliary_py
+  ima_simulator_py --> ima_domain_py
+  ima_simulator_py --> ima_inference_py
+  ima_simulator_py --> ima_pools_py
+  ima_simulator_py --> ima_strategy_py
+  ima_snapshot_input_inventory_py --> ima_research_storage_py
+  ima_speed_features_py --> ima_historical_events_py
+  ima_strategy_py --> ima_domain_py
+  ima_training_py --> ima_data_py
+  ima_training_py --> ima_modeling_py
+  ima_training_py --> ima_pools_py

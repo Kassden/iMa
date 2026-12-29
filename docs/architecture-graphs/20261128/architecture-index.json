@@ -1,0 +1,2943 @@
+{
+  "root": "/Users/milkingthesun/Projects/iMa",
+  "system_root": "/Users/milkingthesun/Projects/iMa",
+  "files": 192,
+  "file_edges": 547,
+  "systems": {
+    "ima": [
+      "ima/__init__.py",
+      "ima/authenticated_execution.py",
+      "ima/auxiliary.py",
+      "ima/betting_contracts.py",
+      "ima/betting_ev.py",
+      "ima/betting_settlement.py",
+      "ima/betting_stakes.py",
+      "ima/campaign_throughput_policy.py",
+      "ima/data.py",
+      "ima/dataset_delta.py",
+      "ima/dataset_registry.py",
+      "ima/dataset_specs.py",
+      "ima/domain.py",
+      "ima/event_evidence_audit.py",
+      "ima/execution.py",
+      "ima/experiment_discipline.py",
+      "ima/experiments.py",
+      "ima/feature_analysis.py",
+      "ima/feature_candidates.py",
+      "ima/feature_definitions.py",
+      "ima/feature_discovery_specs.py",
+      "ima/feature_exploration.py",
+      "ima/feature_expressions.py",
+      "ima/feature_lifecycle.py",
+      "ima/feature_program.py",
+      "ima/feature_promotion.py",
+      "ima/feature_residuals.py",
+      "ima/feature_screening.py",
+      "ima/feature_sets.py",
+      "ima/feature_studies.py",
+      "ima/historical_events.py",
+      "ima/historical_sources.py",
+      "ima/inference.py",
+      "ima/ledger.py",
+      "ima/market.py",
+      "ima/mlflow_tracking.py",
+      "ima/modeling.py",
+      "ima/openrouter_billing.py",
+      "ima/openrouter_orchestrator.py",
+      "ima/openrouter_transport.py",
+      "ima/operations.py",
+      "ima/optimizer.py",
+      "ima/performance_distributions.py",
+      "ima/performance_probit.py",
+      "ima/pipeline_graph.py",
+      "ima/pipeline_transparency.py",
+      "ima/planner_request_guard.py",
+      "ima/pool_selection.py",
+      "ima/pools.py",
+      "ima/prediction_store.py",
+      "ima/probabilistic_adapters.py",
+      "ima/probability_pool_search.py",
+      "ima/probit_runtime_policy.py",
+      "ima/proposal_audit.py",
+      "ima/rank_distributions.py",
+      "ima/registry.py",
+      "ima/research_betting.py",
+      "ima/research_cache_capacity.py",
+      "ima/research_cache_catalog.py",
+      "ima/research_cache_policy.py",
+      "ima/research_confirmation.py",
+      "ima/research_control.py",
+      "ima/research_controller.py",
+      "ima/research_dataset_capacity.py",
+      "ima/research_evaluation.py",
+      "ima/research_evidence.py",
+      "ima/research_executor.py",
+      "ima/research_expansion.py",
+      "ima/research_external_planner.py",
+      "ima/research_hypotheses.py",
+      "ima/research_journal.py",
+      "ima/research_lifecycle.py",
+      "ima/research_meeting_study.py",
+      "ima/research_memo.py",
+      "ima/research_model_package.py",
+      "ima/research_models.py",
+      "ima/research_object_lifecycle.py",
+      "ima/research_objects.py",
+      "ima/research_planner_context.py",
+      "ima/research_planner_examples.py",
+      "ima/research_planning.py",
+      "ima/research_pooling.py",
+      "ima/research_preparation.py",
+      "ima/research_publication.py",
+      "ima/research_reclaim_inspection.py",
+      "ima/research_reclaim_isolation.py",
+      "ima/research_resources.py",
+      "ima/research_runtime_history.py",
+      "ima/research_runtime_preflight.py",
+      "ima/research_scheduler.py",
+      "ima/research_search.py",
+      "ima/research_specs.py",
+      "ima/research_sqlite.py",
+      "ima/research_storage.py",
+      "ima/research_store.py",
+      "ima/research_study_seal.py",
+      "ima/research_summary.py",
+      "ima/research_targets.py",
+      "ima/research_telemetry.py",
+      "ima/research_transforms.py",
+      "ima/research_v5.py",
+      "ima/research_worker_runtime.py",
+      "ima/rich_features.py",
+      "ima/season_evaluation.py",
+      "ima/season_features.py",
+      "ima/simulator.py",
+      "ima/snapshot_input_inventory.py",
+      "ima/speed_features.py",
+      "ima/strategy.py",
+      "ima/training.py"
+    ],
+    "scrapper": [
+      "scrapper/__init__.py",
+      "scrapper/browser_odds.py",
+      "scrapper/browser_pools.py",
+      "scrapper/cli.py",
+      "scrapper/contracts.py",
+      "scrapper/historical/__init__.py",
+      "scrapper/historical/bulk.py",
+      "scrapper/historical/results.py",
+      "scrapper/history.py",
+      "scrapper/hkjc.py",
+      "scrapper/horse_pages.py",
+      "scrapper/official_corpus.py",
+      "scrapper/pipeline.py",
+      "scrapper/research_storage_io.py",
+      "scrapper/tests/__init__.py",
+      "scrapper/tests/test_scrapper.py"
+    ],
+    "scripts": [
+      "scripts/__init__.py",
+      "scripts/audit_market_blend.py",
+      "scripts/audit_official_coverage.py",
+      "scripts/audit_research_proposals.py",
+      "scripts/backfill_horse_profiles.py",
+      "scripts/benchmark_discovery_features.py",
+      "scripts/benchmark_discovery_scheduler.py",
+      "scripts/benchmark_probit.py",
+      "scripts/build_historical.py",
+      "scripts/build_official_dataset.py",
+      "scripts/build_research_dataset.py",
+      "scripts/build_v4_dataset.py",
+      "scripts/bulk_history.py",
+      "scripts/collect_official_corpus.py",
+      "scripts/collect_season_2026.py",
+      "scripts/cortex_optimizer_worker.py",
+      "scripts/discover_features.py",
+      "scripts/discover_official_seeds.py",
+      "scripts/enrich_mlflow_research_identity.py",
+      "scripts/enrich_pool_metrics.py",
+      "scripts/evaluate_betting_ev.py",
+      "scripts/evaluate_season_2026.py",
+      "scripts/export_mlflow_dashboard.py",
+      "scripts/feature_exploration.py",
+      "scripts/feature_lifecycle.py",
+      "scripts/finalize_meeting.py",
+      "scripts/forecast_season_market.py",
+      "scripts/import_results_to_mlflow.py",
+      "scripts/log_pool_search.py",
+      "scripts/log_season_readiness.py",
+      "scripts/maintain_research_capacity.py",
+      "scripts/optimize.py",
+      "scripts/paper_trade.py",
+      "scripts/predict_frozen_season.py",
+      "scripts/predict_pool_components.py",
+      "scripts/predict_pools.py",
+      "scripts/prepare_discovery_server.py",
+      "scripts/publish_latest_dashboard.py",
+      "scripts/reconcile_planner_billing.py",
+      "scripts/refit_season_2026.py",
+      "scripts/refresh_official_snapshot.py",
+      "scripts/reparse_official_history.py",
+      "scripts/replay_dataset_champions.py",
+      "scripts/report_horse_age.py",
+      "scripts/report_pool_search.py",
+      "scripts/report_season_2026.py",
+      "scripts/report_v4_programs.py",
+      "scripts/research_confirmation.py",
+      "scripts/research_object_lifecycle.py",
+      "scripts/research_storage.py",
+      "scripts/run_benter_grid.py",
+      "scripts/run_discovery_canary.py",
+      "scripts/run_experiments.py",
+      "scripts/run_feature_study.py",
+      "scripts/run_research_expansion_canary.py",
+      "scripts/run_schema_feature_study.py",
+      "scripts/run_v6_reliability_canary.py",
+      "scripts/scrape_history.py",
+      "scripts/search_season_pool.py",
+      "scripts/simulate_tomorrow.py",
+      "scripts/smoke.py",
+      "scripts/study_discovery_features.py",
+      "scripts/summarize_optimizer_campaign.py",
+      "scripts/train.py",
+      "scripts/v5_memory_backoff.py",
+      "scripts/verify_official_snapshot.py"
+    ]
+  },
+  "system_edges": [
+    [
+      "ima",
+      "scrapper"
+    ],
+    [
+      "scrapper",
+      "ima"
+    ],
+    [
+      "scripts",
+      "ima"
+    ],
+    [
+      "scripts",
+      "scrapper"
+    ]
+  ],
+  "edges": [
+    [
+      "ima/authenticated_execution.py",
+      "ima/domain.py"
+    ],
+    [
+      "ima/auxiliary.py",
+      "ima/data.py"
+    ],
+    [
+      "ima/auxiliary.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/betting_contracts.py",
+      "ima/pools.py"
+    ],
+    [
+      "ima/betting_ev.py",
+      "ima/betting_contracts.py"
+    ],
+    [
+      "ima/betting_ev.py",
+      "ima/betting_settlement.py"
+    ],
+    [
+      "ima/betting_ev.py",
+      "ima/pools.py"
+    ],
+    [
+      "ima/betting_ev.py",
+      "ima/rank_distributions.py"
+    ],
+    [
+      "ima/betting_settlement.py",
+      "ima/betting_contracts.py"
+    ],
+    [
+      "ima/betting_stakes.py",
+      "ima/betting_contracts.py"
+    ],
+    [
+      "ima/betting_stakes.py",
+      "ima/betting_ev.py"
+    ],
+    [
+      "ima/betting_stakes.py",
+      "ima/betting_settlement.py"
+    ],
+    [
+      "ima/campaign_throughput_policy.py",
+      "ima/__init__.py"
+    ],
+    [
+      "ima/campaign_throughput_policy.py",
+      "ima/research_expansion.py"
+    ],
+    [
+      "ima/campaign_throughput_policy.py",
+      "ima/research_resources.py"
+    ],
+    [
+      "ima/campaign_throughput_policy.py",
+      "ima/research_scheduler.py"
+    ],
+    [
+      "ima/dataset_delta.py",
+      "ima/feature_expressions.py"
+    ],
+    [
+      "ima/dataset_delta.py",
+      "ima/feature_lifecycle.py"
+    ],
+    [
+      "ima/dataset_delta.py",
+      "ima/research_dataset_capacity.py"
+    ],
+    [
+      "ima/dataset_delta.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/dataset_delta.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/dataset_specs.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/feature_definitions.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/historical_events.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/research_dataset_capacity.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/research_evaluation.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/research_objects.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/research_targets.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/rich_features.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/speed_features.py"
+    ],
+    [
+      "ima/execution.py",
+      "ima/domain.py"
+    ],
+    [
+      "ima/experiment_discipline.py",
+      "ima/proposal_audit.py"
+    ],
+    [
+      "ima/experiment_discipline.py",
+      "ima/research_search.py"
+    ],
+    [
+      "ima/experiment_discipline.py",
+      "ima/research_telemetry.py"
+    ],
+    [
+      "ima/experiments.py",
+      "ima/data.py"
+    ],
+    [
+      "ima/experiments.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/experiments.py",
+      "ima/mlflow_tracking.py"
+    ],
+    [
+      "ima/experiments.py",
+      "ima/modeling.py"
+    ],
+    [
+      "ima/experiments.py",
+      "ima/pipeline_transparency.py"
+    ],
+    [
+      "ima/experiments.py",
+      "ima/pools.py"
+    ],
+    [
+      "ima/experiments.py",
+      "ima/research_evaluation.py"
+    ],
+    [
+      "ima/experiments.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/feature_analysis.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/feature_analysis.py",
+      "ima/modeling.py"
+    ],
+    [
+      "ima/feature_candidates.py",
+      "ima/feature_definitions.py"
+    ],
+    [
+      "ima/feature_candidates.py",
+      "ima/feature_expressions.py"
+    ],
+    [
+      "ima/feature_candidates.py",
+      "ima/feature_lifecycle.py"
+    ],
+    [
+      "ima/feature_definitions.py",
+      "ima/feature_discovery_specs.py"
+    ],
+    [
+      "ima/feature_definitions.py",
+      "ima/feature_expressions.py"
+    ],
+    [
+      "ima/feature_definitions.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/__init__.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/dataset_registry.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/feature_candidates.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/feature_definitions.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/feature_lifecycle.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/feature_promotion.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/feature_studies.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/modeling.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/research_evaluation.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/research_publication.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/research_sqlite.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/feature_exploration.py",
+      "ima/research_worker_runtime.py"
+    ],
+    [
+      "ima/feature_lifecycle.py",
+      "ima/dataset_delta.py"
+    ],
+    [
+      "ima/feature_lifecycle.py",
+      "ima/dataset_registry.py"
+    ],
+    [
+      "ima/feature_lifecycle.py",
+      "ima/feature_definitions.py"
+    ],
+    [
+      "ima/feature_lifecycle.py",
+      "ima/feature_expressions.py"
+    ],
+    [
+      "ima/feature_lifecycle.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/feature_lifecycle.py",
+      "ima/research_targets.py"
+    ],
+    [
+      "ima/feature_program.py",
+      "ima/feature_discovery_specs.py"
+    ],
+    [
+      "ima/feature_program.py",
+      "ima/feature_expressions.py"
+    ],
+    [
+      "ima/feature_program.py",
+      "ima/research_cache_capacity.py"
+    ],
+    [
+      "ima/feature_program.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/feature_promotion.py",
+      "ima/dataset_delta.py"
+    ],
+    [
+      "ima/feature_promotion.py",
+      "ima/dataset_registry.py"
+    ],
+    [
+      "ima/feature_promotion.py",
+      "ima/experiment_discipline.py"
+    ],
+    [
+      "ima/feature_promotion.py",
+      "ima/feature_lifecycle.py"
+    ],
+    [
+      "ima/feature_promotion.py",
+      "ima/feature_studies.py"
+    ],
+    [
+      "ima/feature_promotion.py",
+      "ima/pipeline_graph.py"
+    ],
+    [
+      "ima/feature_promotion.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "ima/feature_promotion.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/feature_promotion.py",
+      "ima/research_telemetry.py"
+    ],
+    [
+      "ima/feature_residuals.py",
+      "ima/feature_discovery_specs.py"
+    ],
+    [
+      "ima/feature_screening.py",
+      "ima/feature_discovery_specs.py"
+    ],
+    [
+      "ima/feature_sets.py",
+      "ima/data.py"
+    ],
+    [
+      "ima/inference.py",
+      "ima/data.py"
+    ],
+    [
+      "ima/inference.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/inference.py",
+      "ima/modeling.py"
+    ],
+    [
+      "ima/inference.py",
+      "ima/pools.py"
+    ],
+    [
+      "ima/ledger.py",
+      "ima/domain.py"
+    ],
+    [
+      "ima/mlflow_tracking.py",
+      "ima/research_model_package.py"
+    ],
+    [
+      "ima/mlflow_tracking.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/modeling.py",
+      "ima/data.py"
+    ],
+    [
+      "ima/modeling.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/openrouter_orchestrator.py",
+      "ima/dataset_specs.py"
+    ],
+    [
+      "ima/openrouter_orchestrator.py",
+      "ima/experiments.py"
+    ],
+    [
+      "ima/openrouter_orchestrator.py",
+      "ima/feature_definitions.py"
+    ],
+    [
+      "ima/openrouter_orchestrator.py",
+      "ima/openrouter_transport.py"
+    ],
+    [
+      "ima/openrouter_orchestrator.py",
+      "ima/proposal_audit.py"
+    ],
+    [
+      "ima/openrouter_orchestrator.py",
+      "ima/research_expansion.py"
+    ],
+    [
+      "ima/openrouter_orchestrator.py",
+      "ima/research_planner_context.py"
+    ],
+    [
+      "ima/openrouter_orchestrator.py",
+      "ima/research_planner_examples.py"
+    ],
+    [
+      "ima/openrouter_orchestrator.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/operations.py",
+      "ima/registry.py"
+    ],
+    [
+      "ima/operations.py",
+      "ima/training.py"
+    ],
+    [
+      "ima/operations.py",
+      "scrapper/historical/results.py"
+    ],
+    [
+      "ima/optimizer.py",
+      "ima/data.py"
+    ],
+    [
+      "ima/optimizer.py",
+      "ima/experiments.py"
+    ],
+    [
+      "ima/optimizer.py",
+      "ima/mlflow_tracking.py"
+    ],
+    [
+      "ima/optimizer.py",
+      "ima/openrouter_orchestrator.py"
+    ],
+    [
+      "ima/optimizer.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/optimizer.py",
+      "ima/research_resources.py"
+    ],
+    [
+      "ima/optimizer.py",
+      "ima/research_runtime_preflight.py"
+    ],
+    [
+      "ima/optimizer.py",
+      "ima/research_search.py"
+    ],
+    [
+      "ima/performance_distributions.py",
+      "ima/probabilistic_adapters.py"
+    ],
+    [
+      "ima/performance_probit.py",
+      "ima/performance_distributions.py"
+    ],
+    [
+      "ima/performance_probit.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/pipeline_graph.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/pipeline_graph.py",
+      "ima/modeling.py"
+    ],
+    [
+      "ima/pipeline_graph.py",
+      "ima/performance_distributions.py"
+    ],
+    [
+      "ima/pipeline_graph.py",
+      "ima/performance_probit.py"
+    ],
+    [
+      "ima/pipeline_graph.py",
+      "ima/pool_selection.py"
+    ],
+    [
+      "ima/pipeline_graph.py",
+      "ima/prediction_store.py"
+    ],
+    [
+      "ima/pipeline_graph.py",
+      "ima/probabilistic_adapters.py"
+    ],
+    [
+      "ima/pipeline_graph.py",
+      "ima/research_models.py"
+    ],
+    [
+      "ima/pipeline_graph.py",
+      "ima/research_pooling.py"
+    ],
+    [
+      "ima/pipeline_transparency.py",
+      "ima/data.py"
+    ],
+    [
+      "ima/pipeline_transparency.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/planner_request_guard.py",
+      "ima/__init__.py"
+    ],
+    [
+      "ima/planner_request_guard.py",
+      "ima/experiment_discipline.py"
+    ],
+    [
+      "ima/planner_request_guard.py",
+      "ima/openrouter_orchestrator.py"
+    ],
+    [
+      "ima/planner_request_guard.py",
+      "ima/pipeline_graph.py"
+    ],
+    [
+      "ima/planner_request_guard.py",
+      "ima/proposal_audit.py"
+    ],
+    [
+      "ima/planner_request_guard.py",
+      "ima/research_expansion.py"
+    ],
+    [
+      "ima/planner_request_guard.py",
+      "ima/research_planner_context.py"
+    ],
+    [
+      "ima/pool_selection.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/pool_selection.py",
+      "ima/pipeline_graph.py"
+    ],
+    [
+      "ima/pool_selection.py",
+      "ima/prediction_store.py"
+    ],
+    [
+      "ima/pool_selection.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/pool_selection.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/prediction_store.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/probabilistic_adapters.py",
+      "ima/modeling.py"
+    ],
+    [
+      "ima/probabilistic_adapters.py",
+      "ima/performance_distributions.py"
+    ],
+    [
+      "ima/probabilistic_adapters.py",
+      "ima/performance_probit.py"
+    ],
+    [
+      "ima/probabilistic_adapters.py",
+      "ima/rank_distributions.py"
+    ],
+    [
+      "ima/probabilistic_adapters.py",
+      "ima/research_models.py"
+    ],
+    [
+      "ima/probability_pool_search.py",
+      "ima/modeling.py"
+    ],
+    [
+      "ima/probit_runtime_policy.py",
+      "ima/research_resources.py"
+    ],
+    [
+      "ima/proposal_audit.py",
+      "ima/pipeline_graph.py"
+    ],
+    [
+      "ima/proposal_audit.py",
+      "ima/research_search.py"
+    ],
+    [
+      "ima/proposal_audit.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/rank_distributions.py",
+      "ima/performance_distributions.py"
+    ],
+    [
+      "ima/research_betting.py",
+      "ima/betting_contracts.py"
+    ],
+    [
+      "ima/research_betting.py",
+      "ima/betting_ev.py"
+    ],
+    [
+      "ima/research_betting.py",
+      "ima/betting_stakes.py"
+    ],
+    [
+      "ima/research_betting.py",
+      "ima/probabilistic_adapters.py"
+    ],
+    [
+      "ima/research_betting.py",
+      "ima/research_publication.py"
+    ],
+    [
+      "ima/research_cache_capacity.py",
+      "ima/research_preparation.py"
+    ],
+    [
+      "ima/research_cache_capacity.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_cache_catalog.py",
+      "ima/__init__.py"
+    ],
+    [
+      "ima/research_cache_catalog.py",
+      "ima/research_preparation.py"
+    ],
+    [
+      "ima/research_cache_catalog.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_cache_policy.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_confirmation.py",
+      "ima/research_sqlite.py"
+    ],
+    [
+      "ima/research_confirmation.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_control.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/dataset_delta.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/mlflow_tracking.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/openrouter_orchestrator.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/pipeline_graph.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_evaluation.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_expansion.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_resources.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_search.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_store.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_v5.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/rich_features.py"
+    ],
+    [
+      "ima/research_evaluation.py",
+      "ima/modeling.py"
+    ],
+    [
+      "ima/research_evaluation.py",
+      "ima/research_targets.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/data.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/dataset_delta.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/dataset_registry.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/feature_definitions.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/feature_discovery_specs.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/feature_expressions.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/feature_program.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/feature_residuals.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/feature_screening.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/modeling.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/performance_probit.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/pipeline_graph.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/pipeline_transparency.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/prediction_store.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/probabilistic_adapters.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/research_dataset_capacity.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/research_evaluation.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/research_model_package.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/research_models.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/research_preparation.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/research_targets.py"
+    ],
+    [
+      "ima/research_executor.py",
+      "ima/research_transforms.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/__init__.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/dataset_registry.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/dataset_specs.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/experiment_discipline.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/feature_definitions.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/feature_discovery_specs.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/feature_program.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/openrouter_orchestrator.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/openrouter_transport.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/pipeline_graph.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_betting.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_control.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_dataset_capacity.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_evaluation.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_external_planner.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_hypotheses.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_memo.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_planning.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_preparation.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_publication.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_resources.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_runtime_history.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_scheduler.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_search.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_sqlite.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_store.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_summary.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_targets.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_telemetry.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_v5.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_worker_runtime.py"
+    ],
+    [
+      "ima/research_external_planner.py",
+      "ima/research_expansion.py"
+    ],
+    [
+      "ima/research_hypotheses.py",
+      "ima/research_sqlite.py"
+    ],
+    [
+      "ima/research_hypotheses.py",
+      "ima/research_store.py"
+    ],
+    [
+      "ima/research_journal.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_lifecycle.py",
+      "ima/__init__.py"
+    ],
+    [
+      "ima/research_lifecycle.py",
+      "ima/feature_lifecycle.py"
+    ],
+    [
+      "ima/research_lifecycle.py",
+      "ima/feature_promotion.py"
+    ],
+    [
+      "ima/research_lifecycle.py",
+      "ima/mlflow_tracking.py"
+    ],
+    [
+      "ima/research_lifecycle.py",
+      "ima/performance_probit.py"
+    ],
+    [
+      "ima/research_lifecycle.py",
+      "ima/probit_runtime_policy.py"
+    ],
+    [
+      "ima/research_lifecycle.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/research_lifecycle.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "ima/research_lifecycle.py",
+      "ima/research_expansion.py"
+    ],
+    [
+      "ima/research_lifecycle.py",
+      "ima/research_resources.py"
+    ],
+    [
+      "ima/research_lifecycle.py",
+      "ima/research_worker_runtime.py"
+    ],
+    [
+      "ima/research_meeting_study.py",
+      "ima/research_confirmation.py"
+    ],
+    [
+      "ima/research_meeting_study.py",
+      "ima/research_model_package.py"
+    ],
+    [
+      "ima/research_model_package.py",
+      "ima/data.py"
+    ],
+    [
+      "ima/research_model_package.py",
+      "ima/feature_definitions.py"
+    ],
+    [
+      "ima/research_model_package.py",
+      "ima/feature_program.py"
+    ],
+    [
+      "ima/research_model_package.py",
+      "ima/pool_selection.py"
+    ],
+    [
+      "ima/research_model_package.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/research_model_package.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/research_model_package.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_models.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/research_models.py",
+      "ima/modeling.py"
+    ],
+    [
+      "ima/research_models.py",
+      "ima/research_evaluation.py"
+    ],
+    [
+      "ima/research_models.py",
+      "ima/research_targets.py"
+    ],
+    [
+      "ima/research_object_lifecycle.py",
+      "ima/research_objects.py"
+    ],
+    [
+      "ima/research_object_lifecycle.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_objects.py",
+      "ima/research_dataset_capacity.py"
+    ],
+    [
+      "ima/research_objects.py",
+      "ima/research_object_lifecycle.py"
+    ],
+    [
+      "ima/research_objects.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_planner_context.py",
+      "ima/experiment_discipline.py"
+    ],
+    [
+      "ima/research_planner_context.py",
+      "ima/proposal_audit.py"
+    ],
+    [
+      "ima/research_planning.py",
+      "ima/research_telemetry.py"
+    ],
+    [
+      "ima/research_pooling.py",
+      "ima/pool_selection.py"
+    ],
+    [
+      "ima/research_pooling.py",
+      "ima/prediction_store.py"
+    ],
+    [
+      "ima/research_preparation.py",
+      "ima/feature_screening.py"
+    ],
+    [
+      "ima/research_preparation.py",
+      "ima/research_cache_capacity.py"
+    ],
+    [
+      "ima/research_preparation.py",
+      "ima/research_cache_policy.py"
+    ],
+    [
+      "ima/research_preparation.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/research_preparation.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_publication.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/research_publication.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "ima/research_publication.py",
+      "ima/research_lifecycle.py"
+    ],
+    [
+      "ima/research_publication.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/research_reclaim_isolation.py",
+      "ima/research_reclaim_inspection.py"
+    ],
+    [
+      "ima/research_runtime_history.py",
+      "ima/research_resources.py"
+    ],
+    [
+      "ima/research_scheduler.py",
+      "ima/research_resources.py"
+    ],
+    [
+      "ima/research_search.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/research_search.py",
+      "ima/pipeline_graph.py"
+    ],
+    [
+      "ima/research_search.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/research_search.py",
+      "ima/research_journal.py"
+    ],
+    [
+      "ima/research_search.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/research_specs.py",
+      "ima/experiments.py"
+    ],
+    [
+      "ima/research_specs.py",
+      "ima/feature_definitions.py"
+    ],
+    [
+      "ima/research_specs.py",
+      "ima/feature_discovery_specs.py"
+    ],
+    [
+      "ima/research_specs.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/research_specs.py",
+      "ima/pipeline_graph.py"
+    ],
+    [
+      "ima/research_specs.py",
+      "ima/pool_selection.py"
+    ],
+    [
+      "ima/research_specs.py",
+      "ima/research_targets.py"
+    ],
+    [
+      "ima/research_specs.py",
+      "ima/research_transforms.py"
+    ],
+    [
+      "ima/research_sqlite.py",
+      "ima/__init__.py"
+    ],
+    [
+      "ima/research_sqlite.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_storage.py",
+      "ima/research_preparation.py"
+    ],
+    [
+      "ima/research_store.py",
+      "ima/research_sqlite.py"
+    ],
+    [
+      "ima/research_store.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_study_seal.py",
+      "ima/research_confirmation.py"
+    ],
+    [
+      "ima/research_targets.py",
+      "ima/data.py"
+    ],
+    [
+      "ima/research_telemetry.py",
+      "ima/mlflow_tracking.py"
+    ],
+    [
+      "ima/research_telemetry.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/research_telemetry.py",
+      "ima/research_sqlite.py"
+    ],
+    [
+      "ima/research_telemetry.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/research_telemetry.py",
+      "ima/research_store.py"
+    ],
+    [
+      "ima/research_telemetry.py",
+      "ima/research_summary.py"
+    ],
+    [
+      "ima/research_v5.py",
+      "ima/__init__.py"
+    ],
+    [
+      "ima/research_v5.py",
+      "ima/feature_discovery_specs.py"
+    ],
+    [
+      "ima/research_v5.py",
+      "ima/feature_studies.py"
+    ],
+    [
+      "ima/research_v5.py",
+      "ima/mlflow_tracking.py"
+    ],
+    [
+      "ima/research_v5.py",
+      "ima/openrouter_orchestrator.py"
+    ],
+    [
+      "ima/research_v5.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/research_v5.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "ima/research_v5.py",
+      "ima/research_hypotheses.py"
+    ],
+    [
+      "ima/research_v5.py",
+      "ima/research_scheduler.py"
+    ],
+    [
+      "ima/research_v5.py",
+      "ima/research_search.py"
+    ],
+    [
+      "ima/research_v5.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/research_v5.py",
+      "ima/research_store.py"
+    ],
+    [
+      "ima/research_worker_runtime.py",
+      "ima/__init__.py"
+    ],
+    [
+      "ima/research_worker_runtime.py",
+      "ima/probit_runtime_policy.py"
+    ],
+    [
+      "ima/research_worker_runtime.py",
+      "ima/research_publication.py"
+    ],
+    [
+      "ima/research_worker_runtime.py",
+      "ima/research_resources.py"
+    ],
+    [
+      "ima/research_worker_runtime.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/rich_features.py",
+      "ima/data.py"
+    ],
+    [
+      "ima/rich_features.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/season_evaluation.py",
+      "ima/pools.py"
+    ],
+    [
+      "ima/season_features.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "ima/season_features.py",
+      "ima/historical_events.py"
+    ],
+    [
+      "ima/season_features.py",
+      "ima/rich_features.py"
+    ],
+    [
+      "ima/season_features.py",
+      "ima/speed_features.py"
+    ],
+    [
+      "ima/simulator.py",
+      "ima/auxiliary.py"
+    ],
+    [
+      "ima/simulator.py",
+      "ima/domain.py"
+    ],
+    [
+      "ima/simulator.py",
+      "ima/inference.py"
+    ],
+    [
+      "ima/simulator.py",
+      "ima/pools.py"
+    ],
+    [
+      "ima/simulator.py",
+      "ima/strategy.py"
+    ],
+    [
+      "ima/snapshot_input_inventory.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "ima/speed_features.py",
+      "ima/historical_events.py"
+    ],
+    [
+      "ima/strategy.py",
+      "ima/domain.py"
+    ],
+    [
+      "ima/training.py",
+      "ima/data.py"
+    ],
+    [
+      "ima/training.py",
+      "ima/modeling.py"
+    ],
+    [
+      "ima/training.py",
+      "ima/pools.py"
+    ],
+    [
+      "scrapper/__init__.py",
+      "scrapper/pipeline.py"
+    ],
+    [
+      "scrapper/browser_odds.py",
+      "scrapper/browser_pools.py"
+    ],
+    [
+      "scrapper/browser_pools.py",
+      "scrapper/browser_odds.py"
+    ],
+    [
+      "scrapper/cli.py",
+      "scrapper/history.py"
+    ],
+    [
+      "scrapper/cli.py",
+      "scrapper/pipeline.py"
+    ],
+    [
+      "scrapper/historical/bulk.py",
+      "scrapper/historical/results.py"
+    ],
+    [
+      "scrapper/historical/results.py",
+      "scrapper/horse_pages.py"
+    ],
+    [
+      "scrapper/official_corpus.py",
+      "ima/research_sqlite.py"
+    ],
+    [
+      "scrapper/official_corpus.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "scrapper/official_corpus.py",
+      "scrapper/historical/results.py"
+    ],
+    [
+      "scrapper/official_corpus.py",
+      "scrapper/horse_pages.py"
+    ],
+    [
+      "scrapper/official_corpus.py",
+      "scrapper/research_storage_io.py"
+    ],
+    [
+      "scrapper/pipeline.py",
+      "scrapper/browser_odds.py"
+    ],
+    [
+      "scrapper/pipeline.py",
+      "scrapper/contracts.py"
+    ],
+    [
+      "scrapper/pipeline.py",
+      "scrapper/history.py"
+    ],
+    [
+      "scrapper/pipeline.py",
+      "scrapper/hkjc.py"
+    ],
+    [
+      "scrapper/pipeline.py",
+      "scrapper/horse_pages.py"
+    ],
+    [
+      "scrapper/research_storage_io.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "scrapper/tests/test_scrapper.py",
+      "scrapper/browser_odds.py"
+    ],
+    [
+      "scrapper/tests/test_scrapper.py",
+      "scrapper/contracts.py"
+    ],
+    [
+      "scrapper/tests/test_scrapper.py",
+      "scrapper/history.py"
+    ],
+    [
+      "scrapper/tests/test_scrapper.py",
+      "scrapper/horse_pages.py"
+    ],
+    [
+      "scrapper/tests/test_scrapper.py",
+      "scrapper/pipeline.py"
+    ],
+    [
+      "scripts/audit_market_blend.py",
+      "ima/modeling.py"
+    ],
+    [
+      "scripts/audit_official_coverage.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "scripts/audit_official_coverage.py",
+      "scrapper/official_corpus.py"
+    ],
+    [
+      "scripts/audit_official_coverage.py",
+      "scrapper/research_storage_io.py"
+    ],
+    [
+      "scripts/audit_research_proposals.py",
+      "ima/proposal_audit.py"
+    ],
+    [
+      "scripts/backfill_horse_profiles.py",
+      "scrapper/horse_pages.py"
+    ],
+    [
+      "scripts/benchmark_discovery_features.py",
+      "ima/feature_discovery_specs.py"
+    ],
+    [
+      "scripts/benchmark_discovery_features.py",
+      "ima/feature_program.py"
+    ],
+    [
+      "scripts/benchmark_discovery_features.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "scripts/benchmark_discovery_features.py",
+      "ima/research_preparation.py"
+    ],
+    [
+      "scripts/benchmark_discovery_features.py",
+      "ima/research_resources.py"
+    ],
+    [
+      "scripts/benchmark_discovery_scheduler.py",
+      "ima/research_resources.py"
+    ],
+    [
+      "scripts/benchmark_discovery_scheduler.py",
+      "ima/research_scheduler.py"
+    ],
+    [
+      "scripts/benchmark_probit.py",
+      "ima/performance_probit.py"
+    ],
+    [
+      "scripts/build_historical.py",
+      "ima/historical_sources.py"
+    ],
+    [
+      "scripts/build_official_dataset.py",
+      "ima/research_object_lifecycle.py"
+    ],
+    [
+      "scripts/build_official_dataset.py",
+      "ima/research_objects.py"
+    ],
+    [
+      "scripts/build_official_dataset.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "scripts/build_official_dataset.py",
+      "ima/rich_features.py"
+    ],
+    [
+      "scripts/build_official_dataset.py",
+      "ima/snapshot_input_inventory.py"
+    ],
+    [
+      "scripts/build_official_dataset.py",
+      "scrapper/official_corpus.py"
+    ],
+    [
+      "scripts/build_official_dataset.py",
+      "scrapper/research_storage_io.py"
+    ],
+    [
+      "scripts/build_research_dataset.py",
+      "ima/dataset_registry.py"
+    ],
+    [
+      "scripts/build_research_dataset.py",
+      "ima/dataset_specs.py"
+    ],
+    [
+      "scripts/build_v4_dataset.py",
+      "ima/historical_sources.py"
+    ],
+    [
+      "scripts/build_v4_dataset.py",
+      "ima/rich_features.py"
+    ],
+    [
+      "scripts/bulk_history.py",
+      "scrapper/historical/bulk.py"
+    ],
+    [
+      "scripts/collect_official_corpus.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "scripts/collect_official_corpus.py",
+      "scrapper/official_corpus.py"
+    ],
+    [
+      "scripts/collect_official_corpus.py",
+      "scrapper/research_storage_io.py"
+    ],
+    [
+      "scripts/collect_season_2026.py",
+      "scrapper/official_corpus.py"
+    ],
+    [
+      "scripts/discover_features.py",
+      "ima/feature_discovery_specs.py"
+    ],
+    [
+      "scripts/discover_features.py",
+      "ima/feature_program.py"
+    ],
+    [
+      "scripts/discover_features.py",
+      "ima/feature_screening.py"
+    ],
+    [
+      "scripts/discover_official_seeds.py",
+      "scrapper/official_corpus.py"
+    ],
+    [
+      "scripts/enrich_mlflow_research_identity.py",
+      "ima/mlflow_tracking.py"
+    ],
+    [
+      "scripts/enrich_pool_metrics.py",
+      "ima/data.py"
+    ],
+    [
+      "scripts/enrich_pool_metrics.py",
+      "ima/experiments.py"
+    ],
+    [
+      "scripts/enrich_pool_metrics.py",
+      "ima/pools.py"
+    ],
+    [
+      "scripts/enrich_pool_metrics.py",
+      "ima/rich_features.py"
+    ],
+    [
+      "scripts/evaluate_betting_ev.py",
+      "ima/betting_contracts.py"
+    ],
+    [
+      "scripts/evaluate_betting_ev.py",
+      "ima/betting_ev.py"
+    ],
+    [
+      "scripts/evaluate_betting_ev.py",
+      "ima/betting_settlement.py"
+    ],
+    [
+      "scripts/evaluate_betting_ev.py",
+      "ima/betting_stakes.py"
+    ],
+    [
+      "scripts/evaluate_betting_ev.py",
+      "ima/rank_distributions.py"
+    ],
+    [
+      "scripts/evaluate_season_2026.py",
+      "ima/modeling.py"
+    ],
+    [
+      "scripts/evaluate_season_2026.py",
+      "ima/pools.py"
+    ],
+    [
+      "scripts/evaluate_season_2026.py",
+      "ima/rich_features.py"
+    ],
+    [
+      "scripts/evaluate_season_2026.py",
+      "ima/season_evaluation.py"
+    ],
+    [
+      "scripts/evaluate_season_2026.py",
+      "ima/season_features.py"
+    ],
+    [
+      "scripts/evaluate_season_2026.py",
+      "ima/speed_features.py"
+    ],
+    [
+      "scripts/export_mlflow_dashboard.py",
+      "ima/experiments.py"
+    ],
+    [
+      "scripts/export_mlflow_dashboard.py",
+      "ima/mlflow_tracking.py"
+    ],
+    [
+      "scripts/export_mlflow_dashboard.py",
+      "ima/pipeline_transparency.py"
+    ],
+    [
+      "scripts/feature_exploration.py",
+      "ima/__init__.py"
+    ],
+    [
+      "scripts/feature_exploration.py",
+      "ima/feature_exploration.py"
+    ],
+    [
+      "scripts/feature_exploration.py",
+      "ima/feature_promotion.py"
+    ],
+    [
+      "scripts/feature_exploration.py",
+      "ima/research_worker_runtime.py"
+    ],
+    [
+      "scripts/feature_lifecycle.py",
+      "ima/feature_lifecycle.py"
+    ],
+    [
+      "scripts/finalize_meeting.py",
+      "ima/operations.py"
+    ],
+    [
+      "scripts/forecast_season_market.py",
+      "ima/modeling.py"
+    ],
+    [
+      "scripts/forecast_season_market.py",
+      "ima/pools.py"
+    ],
+    [
+      "scripts/forecast_season_market.py",
+      "scripts/evaluate_season_2026.py"
+    ],
+    [
+      "scripts/import_results_to_mlflow.py",
+      "ima/mlflow_tracking.py"
+    ],
+    [
+      "scripts/log_season_readiness.py",
+      "ima/mlflow_tracking.py"
+    ],
+    [
+      "scripts/maintain_research_capacity.py",
+      "ima/research_cache_capacity.py"
+    ],
+    [
+      "scripts/maintain_research_capacity.py",
+      "ima/research_cache_policy.py"
+    ],
+    [
+      "scripts/maintain_research_capacity.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "scripts/optimize.py",
+      "ima/optimizer.py"
+    ],
+    [
+      "scripts/optimize.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "scripts/optimize.py",
+      "ima/research_summary.py"
+    ],
+    [
+      "scripts/paper_trade.py",
+      "ima/domain.py"
+    ],
+    [
+      "scripts/paper_trade.py",
+      "ima/execution.py"
+    ],
+    [
+      "scripts/paper_trade.py",
+      "ima/inference.py"
+    ],
+    [
+      "scripts/paper_trade.py",
+      "ima/strategy.py"
+    ],
+    [
+      "scripts/paper_trade.py",
+      "scrapper/pipeline.py"
+    ],
+    [
+      "scripts/predict_frozen_season.py",
+      "ima/research_model_package.py"
+    ],
+    [
+      "scripts/predict_pools.py",
+      "ima/inference.py"
+    ],
+    [
+      "scripts/predict_pools.py",
+      "ima/pools.py"
+    ],
+    [
+      "scripts/publish_latest_dashboard.py",
+      "ima/experiments.py"
+    ],
+    [
+      "scripts/publish_latest_dashboard.py",
+      "ima/pipeline_transparency.py"
+    ],
+    [
+      "scripts/reconcile_planner_billing.py",
+      "ima/openrouter_billing.py"
+    ],
+    [
+      "scripts/refit_season_2026.py",
+      "ima/__init__.py"
+    ],
+    [
+      "scripts/refit_season_2026.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "scripts/refit_season_2026.py",
+      "ima/modeling.py"
+    ],
+    [
+      "scripts/refit_season_2026.py",
+      "ima/performance_probit.py"
+    ],
+    [
+      "scripts/refit_season_2026.py",
+      "ima/pipeline_graph.py"
+    ],
+    [
+      "scripts/refit_season_2026.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "scripts/refit_season_2026.py",
+      "ima/research_model_package.py"
+    ],
+    [
+      "scripts/refit_season_2026.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "scripts/refit_season_2026.py",
+      "ima/research_transforms.py"
+    ],
+    [
+      "scripts/refresh_official_snapshot.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "scripts/refresh_official_snapshot.py",
+      "scrapper/official_corpus.py"
+    ],
+    [
+      "scripts/refresh_official_snapshot.py",
+      "scrapper/research_storage_io.py"
+    ],
+    [
+      "scripts/refresh_official_snapshot.py",
+      "scripts/build_official_dataset.py"
+    ],
+    [
+      "scripts/refresh_official_snapshot.py",
+      "scripts/verify_official_snapshot.py"
+    ],
+    [
+      "scripts/reparse_official_history.py",
+      "scrapper/historical/results.py"
+    ],
+    [
+      "scripts/replay_dataset_champions.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "scripts/replay_dataset_champions.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "scripts/replay_dataset_champions.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "scripts/replay_dataset_champions.py",
+      "ima/research_telemetry.py"
+    ],
+    [
+      "scripts/report_season_2026.py",
+      "ima/pools.py"
+    ],
+    [
+      "scripts/report_season_2026.py",
+      "scripts/evaluate_season_2026.py"
+    ],
+    [
+      "scripts/research_confirmation.py",
+      "ima/research_confirmation.py"
+    ],
+    [
+      "scripts/research_confirmation.py",
+      "ima/research_meeting_study.py"
+    ],
+    [
+      "scripts/research_confirmation.py",
+      "ima/research_study_seal.py"
+    ],
+    [
+      "scripts/research_object_lifecycle.py",
+      "ima/research_object_lifecycle.py"
+    ],
+    [
+      "scripts/research_object_lifecycle.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "scripts/research_storage.py",
+      "ima/research_control.py"
+    ],
+    [
+      "scripts/research_storage.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "scripts/run_benter_grid.py",
+      "ima/auxiliary.py"
+    ],
+    [
+      "scripts/run_benter_grid.py",
+      "ima/data.py"
+    ],
+    [
+      "scripts/run_benter_grid.py",
+      "ima/experiments.py"
+    ],
+    [
+      "scripts/run_benter_grid.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "scripts/run_benter_grid.py",
+      "ima/mlflow_tracking.py"
+    ],
+    [
+      "scripts/run_benter_grid.py",
+      "ima/rich_features.py"
+    ],
+    [
+      "scripts/run_discovery_canary.py",
+      "ima/optimizer.py"
+    ],
+    [
+      "scripts/run_discovery_canary.py",
+      "ima/research_v5.py"
+    ],
+    [
+      "scripts/run_experiments.py",
+      "ima/data.py"
+    ],
+    [
+      "scripts/run_experiments.py",
+      "ima/experiments.py"
+    ],
+    [
+      "scripts/run_experiments.py",
+      "ima/mlflow_tracking.py"
+    ],
+    [
+      "scripts/run_feature_study.py",
+      "ima/data.py"
+    ],
+    [
+      "scripts/run_feature_study.py",
+      "ima/experiments.py"
+    ],
+    [
+      "scripts/run_feature_study.py",
+      "ima/feature_analysis.py"
+    ],
+    [
+      "scripts/run_feature_study.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "scripts/run_feature_study.py",
+      "ima/modeling.py"
+    ],
+    [
+      "scripts/run_feature_study.py",
+      "ima/pipeline_transparency.py"
+    ],
+    [
+      "scripts/run_feature_study.py",
+      "ima/rich_features.py"
+    ],
+    [
+      "scripts/run_research_expansion_canary.py",
+      "ima/optimizer.py"
+    ],
+    [
+      "scripts/run_research_expansion_canary.py",
+      "ima/research_expansion.py"
+    ],
+    [
+      "scripts/run_schema_feature_study.py",
+      "ima/data.py"
+    ],
+    [
+      "scripts/run_schema_feature_study.py",
+      "ima/feature_analysis.py"
+    ],
+    [
+      "scripts/run_schema_feature_study.py",
+      "ima/feature_sets.py"
+    ],
+    [
+      "scripts/run_schema_feature_study.py",
+      "ima/rich_features.py"
+    ],
+    [
+      "scripts/run_schema_feature_study.py",
+      "scripts/run_feature_study.py"
+    ],
+    [
+      "scripts/run_v6_reliability_canary.py",
+      "ima/dataset_registry.py"
+    ],
+    [
+      "scripts/run_v6_reliability_canary.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "scripts/run_v6_reliability_canary.py",
+      "ima/research_preparation.py"
+    ],
+    [
+      "scripts/run_v6_reliability_canary.py",
+      "ima/research_resources.py"
+    ],
+    [
+      "scripts/run_v6_reliability_canary.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "scripts/run_v6_reliability_canary.py",
+      "ima/research_worker_runtime.py"
+    ],
+    [
+      "scripts/scrape_history.py",
+      "scrapper/historical/results.py"
+    ],
+    [
+      "scripts/search_season_pool.py",
+      "ima/modeling.py"
+    ],
+    [
+      "scripts/search_season_pool.py",
+      "ima/probability_pool_search.py"
+    ],
+    [
+      "scripts/search_season_pool.py",
+      "scripts/evaluate_season_2026.py"
+    ],
+    [
+      "scripts/search_season_pool.py",
+      "scripts/forecast_season_market.py"
+    ],
+    [
+      "scripts/simulate_tomorrow.py",
+      "ima/inference.py"
+    ],
+    [
+      "scripts/simulate_tomorrow.py",
+      "ima/simulator.py"
+    ],
+    [
+      "scripts/simulate_tomorrow.py",
+      "ima/strategy.py"
+    ],
+    [
+      "scripts/simulate_tomorrow.py",
+      "scrapper/pipeline.py"
+    ],
+    [
+      "scripts/smoke.py",
+      "ima/data.py"
+    ],
+    [
+      "scripts/smoke.py",
+      "scrapper/browser_odds.py"
+    ],
+    [
+      "scripts/smoke.py",
+      "scrapper/pipeline.py"
+    ],
+    [
+      "scripts/study_discovery_features.py",
+      "ima/feature_discovery_specs.py"
+    ],
+    [
+      "scripts/study_discovery_features.py",
+      "ima/feature_studies.py"
+    ],
+    [
+      "scripts/study_discovery_features.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "scripts/study_discovery_features.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "scripts/summarize_optimizer_campaign.py",
+      "ima/research_evidence.py"
+    ],
+    [
+      "scripts/train.py",
+      "ima/training.py"
+    ],
+    [
+      "scripts/verify_official_snapshot.py",
+      "ima/research_objects.py"
+    ],
+    [
+      "scripts/verify_official_snapshot.py",
+      "ima/research_storage.py"
+    ],
+    [
+      "scripts/verify_official_snapshot.py",
+      "scrapper/official_corpus.py"
+    ],
+    [
+      "scripts/verify_official_snapshot.py",
+      "scrapper/research_storage_io.py"
+    ]
+  ],
+  "cycles": [
+    [
+      "ima/dataset_registry.py",
+      "ima/feature_lifecycle.py",
+      "ima/dataset_delta.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/feature_promotion.py",
+      "ima/research_lifecycle.py",
+      "ima/research_publication.py",
+      "ima/research_betting.py",
+      "ima/research_expansion.py",
+      "ima/openrouter_orchestrator.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/research_executor.py",
+      "ima/feature_promotion.py",
+      "ima/research_lifecycle.py",
+      "ima/research_publication.py",
+      "ima/research_betting.py",
+      "ima/research_expansion.py",
+      "ima/openrouter_orchestrator.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/dataset_registry.py",
+      "ima/research_expansion.py",
+      "ima/openrouter_orchestrator.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/openrouter_orchestrator.py",
+      "ima/research_controller.py",
+      "ima/research_executor.py",
+      "ima/feature_promotion.py",
+      "ima/research_lifecycle.py",
+      "ima/research_publication.py",
+      "ima/research_betting.py",
+      "ima/research_expansion.py"
+    ],
+    [
+      "ima/openrouter_orchestrator.py",
+      "ima/research_expansion.py"
+    ],
+    [
+      "ima/openrouter_orchestrator.py",
+      "ima/research_v5.py",
+      "ima/research_controller.py",
+      "ima/research_executor.py",
+      "ima/feature_promotion.py",
+      "ima/research_lifecycle.py",
+      "ima/research_publication.py",
+      "ima/research_betting.py",
+      "ima/research_expansion.py"
+    ],
+    [
+      "ima/experiments.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/feature_promotion.py",
+      "ima/research_lifecycle.py",
+      "ima/research_publication.py",
+      "ima/research_betting.py",
+      "ima/research_expansion.py",
+      "ima/research_controller.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "ima/pipeline_graph.py",
+      "ima/pool_selection.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_controller.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_external_planner.py"
+    ],
+    [
+      "ima/research_expansion.py",
+      "ima/research_lifecycle.py",
+      "ima/research_publication.py",
+      "ima/research_betting.py"
+    ],
+    [
+      "ima/research_lifecycle.py",
+      "ima/research_publication.py",
+      "ima/research_worker_runtime.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_model_package.py",
+      "ima/mlflow_tracking.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_preparation.py",
+      "ima/research_cache_capacity.py",
+      "ima/feature_program.py",
+      "ima/research_executor.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_search.py"
+    ],
+    [
+      "ima/research_controller.py",
+      "ima/research_v5.py"
+    ],
+    [
+      "ima/pipeline_graph.py",
+      "ima/research_specs.py",
+      "ima/pool_selection.py"
+    ],
+    [
+      "ima/probabilistic_adapters.py",
+      "ima/performance_distributions.py",
+      "ima/performance_probit.py"
+    ],
+    [
+      "ima/pool_selection.py",
+      "ima/research_specs.py"
+    ],
+    [
+      "ima/feature_lifecycle.py",
+      "ima/dataset_delta.py"
+    ],
+    [
+      "ima/research_cache_capacity.py",
+      "ima/research_preparation.py"
+    ],
+    [
+      "ima/research_storage.py",
+      "ima/research_cache_policy.py",
+      "ima/research_preparation.py"
+    ],
+    [
+      "ima/research_object_lifecycle.py",
+      "ima/research_objects.py"
+    ],
+    [
+      "ima/research_storage.py",
+      "ima/research_preparation.py"
+    ],
+    [
+      "scrapper/browser_odds.py",
+      "scrapper/browser_pools.py"
+    ]
+  ],
+  "system_cycles": [
+    [
+      "ima",
+      "scrapper"
+    ]
+  ],
+  "top_hubs": {
+    "incoming": [
+      {
+        "node": "ima/research_storage.py",
+        "count": 38
+      },
+      {
+        "node": "ima/feature_sets.py",
+        "count": 21
+      },
+      {
+        "node": "ima/data.py",
+        "count": 18
+      },
+      {
+        "node": "ima/modeling.py",
+        "count": 17
+      },
+      {
+        "node": "ima/research_specs.py",
+        "count": 17
+      },
+      {
+        "node": "ima/research_controller.py",
+        "count": 14
+      },
+      {
+        "node": "ima/research_resources.py",
+        "count": 12
+      },
+      {
+        "node": "ima/mlflow_tracking.py",
+        "count": 12
+      },
+      {
+        "node": "ima/pools.py",
+        "count": 12
+      },
+      {
+        "node": "ima/__init__.py",
+        "count": 11
+      },
+      {
+        "node": "ima/feature_discovery_specs.py",
+        "count": 11
+      },
+      {
+        "node": "ima/research_executor.py",
+        "count": 11
+      },
+      {
+        "node": "ima/pipeline_graph.py",
+        "count": 10
+      },
+      {
+        "node": "ima/rich_features.py",
+        "count": 10
+      },
+      {
+        "node": "ima/feature_definitions.py",
+        "count": 9
+      },
+      {
+        "node": "ima/experiments.py",
+        "count": 9
+      },
+      {
+        "node": "ima/research_expansion.py",
+        "count": 7
+      },
+      {
+        "node": "ima/research_preparation.py",
+        "count": 7
+      },
+      {
+        "node": "ima/research_sqlite.py",
+        "count": 7
+      },
+      {
+        "node": "ima/research_targets.py",
+        "count": 7
+      }
+    ],
+    "outgoing": [
+      {
+        "node": "ima/research_expansion.py",
+        "count": 35
+      },
+      {
+        "node": "ima/research_executor.py",
+        "count": 26
+      },
+      {
+        "node": "ima/feature_exploration.py",
+        "count": 16
+      },
+      {
+        "node": "ima/research_controller.py",
+        "count": 15
+      },
+      {
+        "node": "ima/dataset_registry.py",
+        "count": 13
+      },
+      {
+        "node": "ima/research_v5.py",
+        "count": 12
+      },
+      {
+        "node": "ima/research_lifecycle.py",
+        "count": 11
+      },
+      {
+        "node": "scripts/refit_season_2026.py",
+        "count": 9
+      },
+      {
+        "node": "ima/pipeline_graph.py",
+        "count": 9
+      },
+      {
+        "node": "ima/feature_promotion.py",
+        "count": 9
+      },
+      {
+        "node": "ima/openrouter_orchestrator.py",
+        "count": 9
+      },
+      {
+        "node": "ima/experiments.py",
+        "count": 8
+      },
+      {
+        "node": "ima/research_specs.py",
+        "count": 8
+      },
+      {
+        "node": "ima/optimizer.py",
+        "count": 8
+      },
+      {
+        "node": "ima/planner_request_guard.py",
+        "count": 7
+      },
+      {
+        "node": "scripts/run_feature_study.py",
+        "count": 7
+      },
+      {
+        "node": "ima/research_model_package.py",
+        "count": 7
+      },
+      {
+        "node": "scripts/build_official_dataset.py",
+        "count": 7
+      },
+      {
+        "node": "ima/research_telemetry.py",
+        "count": 6
+      },
+      {
+        "node": "scripts/evaluate_season_2026.py",
+        "count": 6
+      }
+    ]
+  },
+  "scope": "Tracked Python under ima, scripts and scrapper; includes scrapper tests. Excludes historical .tmp copies, environments and root tests.",
+  "cycle_method": "Up to 50 cycle witnesses using standard-library graphlib; not exhaustive cycle enumeration.",
+  "parser": "Megatect Python AST resolver plus from-import alias resolution. Dynamic imports/monkeypatch wiring need separate runtime evidence.",
+  "revision": "56bfb3e3a8933a45986e614976655918a7b85beb",
+  "generated_at_utc": "2026-11-28T04:31:33.096222+00:00",
+  "source_hashes": {
+    "ima/__init__.py": "91264a1429f1bef64bed7f1685a4f4193192e3c26c100cc507a75828a7e2eacb",
+    "ima/authenticated_execution.py": "507c70cca6bf222e0a147d820232cb11e612f0d175ee6c3a18ad61ebc9fa09dd",
+    "ima/auxiliary.py": "de8c4c35c86a5ecfd901f038f506cc084e5bdc3195306f06ed9d0d724fcd8ce7",
+    "ima/betting_contracts.py": "3f7fd90fc4bf5201289b75648d576f6930e872359fb67b51db947ff3d7c221b4",
+    "ima/betting_ev.py": "b494c3ec6649faa25a60207bf091e5cdedabe5d2088e787da5335758232332ff",
+    "ima/betting_settlement.py": "4cf1d8aaeaf76222d2371e122567596de6b3cf5d4cc4dafa53770f3a0fe014fe",
+    "ima/betting_stakes.py": "2f16385d86a3896b72d8a7a36185941cdc8d2c55286570789e95dba6ee1374ed",
+    "ima/campaign_throughput_policy.py": "52b1ffee675016a26af8eeda126c3472ca74d27bed8f46fbd984db78403511f7",
+    "ima/data.py": "244435dcaf5f88157063f1a13aa3048420c85150aa12fff4ad12e6c5b36dde5d",
+    "ima/dataset_delta.py": "640d250af2698d7fe3207902392800531f3a771500a3aa0dc38d4c997f0f716f",
+    "ima/dataset_registry.py": "3d66d4b2583efd9315323902c3fca04feea9ed6beccb65ed5f90214a8d13b9f4",
+    "ima/dataset_specs.py": "5d5b0fcf3d2b4e2f691ff8c515d10aa58202c864fc07015dae97a79e137a0bd3",
+    "ima/domain.py": "8eecaecf85ae93679b9ee6d62b32386268097f47c804703bc355e5d4841edc73",
+    "ima/event_evidence_audit.py": "0c60609126f2167ec084761bbf6f6864613a65b5737f20ad19c31dd775d01aea",
+    "ima/execution.py": "e4a49a2e2f70d4c64bb00b6c18f7e4bfb1eed859796bc6a84a93fe207f8309f5",
+    "ima/experiment_discipline.py": "ba1367b9e18897f994e49857f1812e86116e5712332d6a59bf52a415e9fb4780",
+    "ima/experiments.py": "56ea17cd81aa6e05f38979bf24020687e36bc84bd746a5f30785abe5c8d03e53",
+    "ima/feature_analysis.py": "201742d49a27a8de5952e09d0bae0cdd7581e1d18323b85e353a05eea3ede991",
+    "ima/feature_candidates.py": "b766513b4f8f5c49da9664a8ca033453dabdeae1b14352d1104f0ed3a5078fed",
+    "ima/feature_definitions.py": "f400783c5e696c9397f519faedbc51386781860f8b0e6ac10572bacf1740cb2f",
+    "ima/feature_discovery_specs.py": "285fe3826fda3fcb51963e9a691cb5f29245069729aa7aea7c6b15d692060c0e",
+    "ima/feature_exploration.py": "b4898c231d44371367cc9de92cf29334b0d6d16c5486b5e604268a0d2f6ef47e",
+    "ima/feature_expressions.py": "5465a717362c181ac97cb6883af420abe6dc740e7766b7de38c0ffe839b76535",
+    "ima/feature_lifecycle.py": "ac5d9e227aad7382a4a9a8e724bbfe6d6577479eaf438cc65498b264525ac0ad",
+    "ima/feature_program.py": "10a716a2709f8123ec577d8fbed886ef31aa15aa7277ccb1fe73a93a325b179f",
+    "ima/feature_promotion.py": "5fad80359864008f90b2a0670c151775fcda1fa5949337122d734a08faa0ef87",
+    "ima/feature_residuals.py": "1188ea768be9c87172ff20f82350a5def40be7ddbfd9bbd8bb8945ea7dc260eb",
+    "ima/feature_screening.py": "bf35df2deb0f2c33b56d929b6cf0e83d1083145a66dac7cc52db2af74b6de105",
+    "ima/feature_sets.py": "7bf3cdc2bad931389d1da2d0e5a28d7876169a6aa6b06cd4b5c68d27602e64f9",
+    "ima/feature_studies.py": "ba5af42410350abad957be78010e6c1422edba1e1432c46f8d8c5b76c1db5906",
+    "ima/historical_events.py": "c2b54f99ab1d4f69066981fc286b6ab5465afc66f8eb483b401e30196cfa40ef",
+    "ima/historical_sources.py": "5ff031a54d6421442caee597db2a55b2d6257e357aece7aa6f335dfe1057d458",
+    "ima/inference.py": "abdfc2db050959930609983bb4533f077d3f28d27637fef8de40d044ca653a6d",
+    "ima/ledger.py": "765a1dc9e97ffe1e20da6326e12ed2346ed8e8d8afcd50a210b8f464590a0f2a",
+    "ima/market.py": "70e2cd78f696dc71f7db3c0dffbd66aef38948fd56f828568eef1236d24a7f7f",
+    "ima/mlflow_tracking.py": "9212432c40a901d164ab7cb7fa89c0335db9146f10949da3202af5627d9b08bf",
+    "ima/modeling.py": "160eaee531a65ddf9b99b840b993aa4e00f103f7e3a5815f80334b59627d65bf",
+    "ima/openrouter_billing.py": "8eb7835ba23be833cd0410fad18ba9ef29202c5d99acc7d5111831d4e7747a9a",
+    "ima/openrouter_orchestrator.py": "ef63de76b4863d0ae2b5ddf3ae947e8793f8f177cf48aea558580a7f494e2766",
+    "ima/openrouter_transport.py": "d03ee7f5354f91f615c539a2a55c0f66526376dec20c6d029b6ee7e4176d8179",
+    "ima/operations.py": "aff1e8f7e66aec2e73457cbd41e2610942bd104588589bcb3bdff188120c6a7e",
+    "ima/optimizer.py": "57ab7104919d5930493bc04e0fa8c07c0e7305a87db31cc4ac2e6795a8e07cb7",
+    "ima/performance_distributions.py": "2848aa0b81b1d9165f9852c227d56c582312ff4f7919f5600463c7ea3aae17cf",
+    "ima/performance_probit.py": "82b7d0e94a597f04a6484a55e0fc473d236d999be613d94897d599f388a4b66d",
+    "ima/pipeline_graph.py": "7bf5ac47398e21d2397f6fbd5552717f051d08a2e71c8ee91018be2b4fd3d247",
+    "ima/pipeline_transparency.py": "c74d68c816b80f30d31ac9a3630bb143757d66a5fe4f85716db70018403b6c4b",
+    "ima/planner_request_guard.py": "b3e3dbd4e6c4066b5c4eb71fd926d29c5a34f2e500fe468fef3c1edf53de4ae6",
+    "ima/pool_selection.py": "68f4319860f7ad4fb25c2d3aa08efc45632990225ce1d163f4bbf0fd098d7c89",
+    "ima/pools.py": "e94f4777a748461029a59f11110449559fd717bc204de8538bf7a7f90c5f594e",
+    "ima/prediction_store.py": "53cc92dc3c4e58e965c274939e8da427243ac47ac17688f25c29d964e72df0f4",
+    "ima/probabilistic_adapters.py": "d31fbd329181af84ba137ce0473b2912fe61b5f0ce2d05a18ab289fed78f5f2c",
+    "ima/probability_pool_search.py": "fd4144ace3383cd6f2a9c02830dc86fd15f93a400847ff29f1e4560d4e7ea328",
+    "ima/probit_runtime_policy.py": "2d37bc975b07e305fabef4ee9fbfb3aba52ddb9448257af9d417452c9a048fe2",
+    "ima/proposal_audit.py": "90e92225f963d76c8b6856854f74d9f5ff9d6b30664e05ba7d6ee2c425639f91",
+    "ima/rank_distributions.py": "4b3ee609bc05d4c711d21c1bdef79739704636cd912202d17a17de77be41cd66",
+    "ima/registry.py": "af8bf4713cb008acb99f93f29bf4c63cef839a850a63fbecaa37df126bf378f0",
+    "ima/research_betting.py": "1153ad865b9bcb53357b81e2494871699a71151e47b27db01d66ff1ff3cca871",
+    "ima/research_cache_capacity.py": "1effa9fbb78655a89cdf64d9e6a1c990c6194fe30812bbd4e7210bb930f78ec8",
+    "ima/research_cache_catalog.py": "683807eaad076fe400b7f9a23d384745677bb00dc9d01292662cecddad2d5e8f",
+    "ima/research_cache_policy.py": "6512e86a8070f9872c6fff64962a2204429be9cc14a2beb63b6f9676fe86c98a",
+    "ima/research_confirmation.py": "1f8445fdc4ca56de2bc3fdb58804379d123b343b74d63480ec52f50b7fc63943",
+    "ima/research_control.py": "5c80b92655ff42997a7d8ba484859250dda37566215b0dd895f4905b7025c7c4",
+    "ima/research_controller.py": "1532de22465553449c03bbbe911fadf0a0a728427a78a59673b7d0b65d66a077",
+    "ima/research_dataset_capacity.py": "1bb76c1b7acd00cb6abb46ca054bf53b66074b522d33349c9e8db54a43474c97",
+    "ima/research_evaluation.py": "54b9e10beb9c4d54695b6c8aba4854f24f9881e6f398944e62ddb9c61fab2e0a",
+    "ima/research_evidence.py": "f6a8015c6411d5e31e98d442b2277caba99daeeff96b1893574f2016d61fe3cd",
+    "ima/research_executor.py": "1cbe1c695d3fcfa096a02c01242dc51d6456748e18ec02c9a140886f85422ec1",
+    "ima/research_expansion.py": "b0247e8cfe2aafb508f9957346fb5dad789e621aff31ba98b141f20473e076f6",
+    "ima/research_external_planner.py": "e94d348158764d8ac17c4b26acf48e8d7ab4bacd863e9892aa27161dfa6c4d57",
+    "ima/research_hypotheses.py": "70ae028df2acfa92d92d9138b8a39632d45484d7969f961fb1779ab9a7ebed03",
+    "ima/research_journal.py": "d1568b6cfb3770f3512aa74d49e6bd4f1c10bfc5eb41b601bbac52860d4096db",
+    "ima/research_lifecycle.py": "793cde323106b8f227d03fcb1e3569c2916c5ad360d515f6c746d0d4af8d183b",
+    "ima/research_meeting_study.py": "b8897df849d73a9d7a0e3fe2a10812254b376bb65df85c74f68beaad298c82c9",
+    "ima/research_memo.py": "ba5002bb57703f0cf21dfbf64a09c41e753299ec7259a282707cdc67ac86de48",
+    "ima/research_model_package.py": "44c6f7a39d5fc51da1a65cb36fb13faa3d24d4841817a76daa24d3af03c506fc",
+    "ima/research_models.py": "d2037f51c38b179b08b6ce76b670b91244e90aeff1c801be07b6d557f87cde97",
+    "ima/research_object_lifecycle.py": "c677a60694f5665cc84969f845d77305b4f919dfc7eab4a16ff6e8ab857592f5",
+    "ima/research_objects.py": "39a93a641d5312b8a99c352645c83f4884c90192a3f8cdb247092e41ed0de0e0",
+    "ima/research_planner_context.py": "313a13f072311c815380bf0442156258f54cd59d43875b4fcfa184babc662ad0",
+    "ima/research_planner_examples.py": "56640792024c00619a8a939ffdfc08ebe58c6b52fcc5d723f218eea6906e67cf",
+    "ima/research_planning.py": "b14d50da75464a01573f6a076cfeb9b76a533fe616c81a93f5443ee6773f2676",
+    "ima/research_pooling.py": "8f2fa00bccb00d7714e9d6d1474ef06be802ba56fa3afd87ca14f76c18db7dbe",
+    "ima/research_preparation.py": "a8b96d2e87fd8e2571e6bb902e15a8b6ae675e71a7cb68ba35ed78f804fe0622",
+    "ima/research_publication.py": "201828366671ff5c089d284321264ec1698c4636dfe7b497c6fe7880dcb25c42",
+    "ima/research_reclaim_inspection.py": "d86e2d412038142e98889f8b98fdd57bd6fad8a913c54e5efe64ff59bfc240f0",
+    "ima/research_reclaim_isolation.py": "28bdc29a3fb65e8e88e710f0b5576d17bf79d986ed19af04b346b75c74581e81",
+    "ima/research_resources.py": "b53cec02098a99ea368cb01842691fba67a1421373ee821fcee5f7e29eb9d804",
+    "ima/research_runtime_history.py": "7d0656f395957e30fe4c88896dffb31f14169550c434b6d9062a26f452bd2119",
+    "ima/research_runtime_preflight.py": "1482c99f3cbd622f4a31af47b1331f1d57f8564317f91ff274ab5ade55bc5cf9",
+    "ima/research_scheduler.py": "bde9822d67adb631ec57279404e58a0e1bdf1ae26bef33628670774a8d9c7e69",
+    "ima/research_search.py": "df26b37fe2429d678a3953a98e8dfdc53a65756bed44045c94b5a4099117db93",
+    "ima/research_specs.py": "b90728dec1ad313d1d9f62c4841eb1eeff05ed379c2692708149a04215993c3b",
+    "ima/research_sqlite.py": "cbd6bcc6c3a55d06d79f8c54f9c519effb4a71ddffc365e08e1d1052592ca65e",
+    "ima/research_storage.py": "086d744dfbf91dd6808d594a72894cee3bc75548f192245f9745c07f1f7ec0a8",
+    "ima/research_store.py": "6964e519815a435b44cadd8ef15f12a2adcececb26464d2eacf8e8bd1f681627",
+    "ima/research_study_seal.py": "e0924cfd9124c21b1e54f1fe44e866b4165f0472250c90b676db2e6433ee547b",
+    "ima/research_summary.py": "6b803de3df7405044ba66231f353e325651b61e6e675757ff4702a65b88e7e23",
+    "ima/research_targets.py": "53110e2232a18fc042a2deef94b1f91d87945393acb27c914688f0ec1ee0c27e",
+    "ima/research_telemetry.py": "14d3cf05382cec9071da3fd2a7e5a8ceec1975ac64947a54a1f8c0ef4c58913b",
+    "ima/research_transforms.py": "1af43bc43d400534ecc906687e194068cf61dceb1b1de708899c668eb72cc84d",
+    "ima/research_v5.py": "7e5847c4f5cddce1e4e04ba7ee6142d03c2b7c159873698e390dcb1ee8a072c0",
+    "ima/research_worker_runtime.py": "ec58db7e06f0f98d18e38f7b33a3819d911befc2b664fb4ca591775af5abc3d5",
+    "ima/rich_features.py": "5e0d99cde81fe7d5d591a0ef9a1a284e8650cfda2cda7f83d567c0fd6803a8f7",
+    "ima/season_evaluation.py": "55194021592a2ea7df3dffe55a9fbd6b0a93d48d909c2dff5fc24f411d3d60cd",
+    "ima/season_features.py": "8825fb1e8e7920e6f1002a03ea4c458d2824f6c086db4adc6412fe86fb3acf5b",
+    "ima/simulator.py": "ae7445c087b405b257051a3e7a8e07113e585a9ad0cbe102f2cc60435d6e776c",
+    "ima/snapshot_input_inventory.py": "cb48ce40fa82c375256a032a337d3bf89311f1034866230d33af1e97da465f2c",
+    "ima/speed_features.py": "38d64044732a4a7b398adeacf7779b4219446bba70ac0fb1b66b12d26be938e8",
+    "ima/strategy.py": "a1fcb874366f983e529488cec3029a7a2793082c59ef88f3e8bb8fd59a40d7ae",
+    "ima/training.py": "d76b03dde07551e19729383bdeebbd6bd6343e1117b2e7f4c7a5b730ff17202c",
+    "scrapper/__init__.py": "5f2057f0232f0826400fbb496b3079ad935514b0bf2350ad4ae02db006d440f6",
+    "scrapper/browser_odds.py": "d5dc282528c46b0dc3cf10b2d92cf418a2ba6a2e4487d00a09b4ea64b2d94401",
+    "scrapper/browser_pools.py": "15f013e5250082a8b2a8659d87d28162223d1ff51b789023fe45fa6986acb0e8",
+    "scrapper/cli.py": "891aa4bad9d833866435ea974ebf666b951199dc1dd22098e7d015ad86fdaa62",
+    "scrapper/contracts.py": "247e1059e39911a5cf925ccb0d5ec3bf79ce734a05d607e55f1f90b461ccde96",
+    "scrapper/historical/__init__.py": "ac80e0ed77524ad80e3452112f28d20d7de1c221528ba0f95e731b5a48edc1e5",
+    "scrapper/historical/bulk.py": "a5aa041542b1816e8f6222a7797ff7b3bcbcdbdb49247da081478a5d2ce90dc1",
+    "scrapper/historical/results.py": "31f04f365c2a6f9cddc80f54d53f31cd9f7680d453dad886a4c8a6491ad6b90d",
+    "scrapper/history.py": "bef1296c4f1698c167e7f3a4b909533001fcefc956693c8b18bebc450bdc0468",
+    "scrapper/hkjc.py": "7c1df10b9d5a8e0ea2d54c9063e7940ee8db072f19daef140338fd3196c7276e",
+    "scrapper/horse_pages.py": "b2802cd261b4c9915f4874351c900ffcfc3a45351cc6f73dbb9a27119f151ba1",
+    "scrapper/official_corpus.py": "8cd059878b8b3c8d3c95bbf87d5b2274db3b2e8428c376866ce15e83d3ef0065",
+    "scrapper/pipeline.py": "7db36d43df18d3d67fe403f6f1f1a2ae1572cd3bbcb869a274359dbcd7fc6de8",
+    "scrapper/research_storage_io.py": "67c5c7e775dcba8a2ace3e15bc8e3bc2df24c398b70b7bac48e9c8e4851c54b4",
+    "scrapper/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "scrapper/tests/test_scrapper.py": "0040e96438e08491202b34edb98bccb6f298204cbfbef9aefe8442548a535733",
+    "scripts/__init__.py": "4a6dc6c7bb49d3e13725f89802cc0372f9c01426039305374dddff82ac8c64dc",
+    "scripts/audit_market_blend.py": "bf648991d34b8a6eb927518de6a6bda37b70da3b2ba57c416f1cae8f08d3a933",
+    "scripts/audit_official_coverage.py": "22513cb4c69bac012dc1269218c7d719197a0e79c60cce47c217a903db0d669c",
+    "scripts/audit_research_proposals.py": "3afc3ff8a485f0b94b537b57b4537c2b3b8418978b7cca8c0ecfd08c294e83df",
+    "scripts/backfill_horse_profiles.py": "a95cf85ea000af28e68a05374e7cb1f950207b42ce035e662537fefc437ae1f6",
+    "scripts/benchmark_discovery_features.py": "2fe4a8452cd5c9bc7ecd9f5683dcc72c169b092a1917f4103f98151011114c9a",
+    "scripts/benchmark_discovery_scheduler.py": "3c91b0fb0e367c436192569fe1418adf13bd016b097a3d312cc8f165c13dbbab",
+    "scripts/benchmark_probit.py": "5d3af0d3838632f9a9cd98a599c1c08c3c8a53439842922fa256dbf661f880e5",
+    "scripts/build_historical.py": "fe0728ecada1861bcb348f1945a6dfa015a45a7ce3c4c5ab7ce6b0158308076e",
+    "scripts/build_official_dataset.py": "dcc34cc0776de8c120265efd1ea04c385d472f9bb9ecb798b51cc41b7e804a7a",
+    "scripts/build_research_dataset.py": "619cf043813047c530d5384ca5dfc3ec7660ece0a889aacd41f4a61f7e5fe4d8",
+    "scripts/build_v4_dataset.py": "0390deb4412c9e414554f827a095efd820cec8398d4ace6cc4d466f40fe4cec6",
+    "scripts/bulk_history.py": "0964671dd9d26cc1f28135321601cbdfe1346335248afab48a255d76a21ad7ec",
+    "scripts/collect_official_corpus.py": "8a1841268e7edc96f46160d4927a1abc0af963f475f9571a4bdf76a618141f9e",
+    "scripts/collect_season_2026.py": "b16e7cee7b03d5451bf490aee757c5b24d4d98014957ca66c2ebe93dee022ecd",
+    "scripts/cortex_optimizer_worker.py": "1a6e8a2a9e1b795c676714877d64036b376908a001a4004ae101facd4c369fa7",
+    "scripts/discover_features.py": "c302cdd8807155af7686398dbdf6fa82c9424cea543dba5a2b515628c36a1753",
+    "scripts/discover_official_seeds.py": "159eb6de3efa5dbc6ffb543876a84607db8a49f6b1371c9fa005352909c58601",
+    "scripts/enrich_mlflow_research_identity.py": "bb230971506733c9943d6c02b560e9be757d834ed38e9cb910a27448ee3c28ea",
+    "scripts/enrich_pool_metrics.py": "f1fbb7315f52292d3d096d0add2c3062bfd3dad4660ff98e795a0ca73912a314",
+    "scripts/evaluate_betting_ev.py": "e5cccb2ac127fafd18d28feab8af8569e420612b9e2c92dd977eb595d12a1835",
+    "scripts/evaluate_season_2026.py": "2661329945d608ea78ce72f52b7868301724e7c45faf2e535367007458345ce7",
+    "scripts/export_mlflow_dashboard.py": "c41d858677645702d45a337cc2f5df3643f5815463300bbc2613c206aa1f58ad",
+    "scripts/feature_exploration.py": "92b115d837dc058ead1160b80b9c0b9d8bf03e62c3878a6619a1190e72f1ebb5",
+    "scripts/feature_lifecycle.py": "0969d333825e90afa95976b6beabe210260c941c9d23eccf292b91f5736187f7",
+    "scripts/finalize_meeting.py": "db0d7acaa6e644fb7f786592b7c9149770ab47eb17cddb25ba90e08ba170b79e",
+    "scripts/forecast_season_market.py": "695d1af639cfa91f10fae2ad0a759cf53ee2a2a81fb160eadd23e52e700f06fb",
+    "scripts/import_results_to_mlflow.py": "cf9c46d329fbc06360f1297042f5ebba8325761b4e19c3b45c7e8552cc85eee7",
+    "scripts/log_pool_search.py": "404d733129101b33304046b629b8d81bffa4e840dec8900881880c2cc66c4c60",
+    "scripts/log_season_readiness.py": "09dd57ddbbae56641317343d8be9002190325688aa9f8159c1b629f32cd31349",
+    "scripts/maintain_research_capacity.py": "e18f7b0f12284444a7d8458368a6602821ba665320272da1c287d5434f949ad2",
+    "scripts/optimize.py": "d865de2197c37c8ca9782582512705a4a73db99aaa3d2a0ae2ec34d394aa2961",
+    "scripts/paper_trade.py": "2678456ae2d2034855c4f5aa473bf3b50ffbaae447d920d49423bcbed19635f1",
+    "scripts/predict_frozen_season.py": "ac1116057d99b6008f77f7407e22e86f2c7acbb6b147b4b958fedc6793105451",
+    "scripts/predict_pool_components.py": "4b41597f2676fe80c473ffe984ff5727cad9588c37c6e118f9546b88fdd472dd",
+    "scripts/predict_pools.py": "bafbc629aedb53c611a938af48b787024a3054600fe4e784115b723a7891d88c",
+    "scripts/prepare_discovery_server.py": "428352edf092e99034aeb61f1830c17d67de94a62a88de951da78f5be71f3d00",
+    "scripts/publish_latest_dashboard.py": "bb65e0a8e42977b37324ce07206e45a186b4f9ec50a5d1c6bac71f581d50b8f2",
+    "scripts/reconcile_planner_billing.py": "c68b08abd41642873f3036b70cfe9c9889824f0e6372d90cee8f01e57b64a74a",
+    "scripts/refit_season_2026.py": "5ba7147cd61434bc09a9d63eb23d1f498313a1ba3dbfbd6d51e6b1dca5f2c3a9",
+    "scripts/refresh_official_snapshot.py": "954be216bb6636e3222c30812748e21f04fa5dbac639f69c2dc39f38aabc5ee4",
+    "scripts/reparse_official_history.py": "2319d0bc450073a7f92b1faf8d8692f11745bfec521abf35d528d31c314eb036",
+    "scripts/replay_dataset_champions.py": "45333b5f34b1f18d6567f5e138dd6d3b2953bc30e2cf2f3f4cee1b8490680095",
+    "scripts/report_horse_age.py": "db4db93fa7b727fe5d7bec85d3c1027ed76212455a61bda5a33b7df0ca763e5d",
+    "scripts/report_pool_search.py": "6dfae9022ba16744582b23548af45c9709e9d6ecbcdcd7ce164d50bf58e0bf9a",
+    "scripts/report_season_2026.py": "52c6e5dc283304878d058b74876b764903a91aeaf6139f16d5aea14cad4fe503",
+    "scripts/report_v4_programs.py": "2ae868afab062f189362539689e38083ee85d2bc959ae425f6e73a1463b0d163",
+    "scripts/research_confirmation.py": "b5bfd6ee1cd07260285303044ef89b310d2c6f93f5009e94c12ffafee8a2e2ba",
+    "scripts/research_object_lifecycle.py": "4c34110ccaca04ec5184f0fa2cf4a28464a9ca3aa88dd5f1d2ea6153dde93ca5",
+    "scripts/research_storage.py": "ffcb28c16752a54955eb4311c1a1726880694b2c83ea16de5e994d14d500460f",
+    "scripts/run_benter_grid.py": "44d2374f06f9690a78d31865db3d86eb346a79b6efa14e90a2e7803e36e3f919",
+    "scripts/run_discovery_canary.py": "c94c55df0b1280ac8ce48f0a663aff86f3de367e47b535943ef1dbf02c3e1ec5",
+    "scripts/run_experiments.py": "647498049dcbcbdddcd5f3177e0df2201ffa274b8ffbba23d3804e6800301391",
+    "scripts/run_feature_study.py": "bfe1b713667de1e6efe99bbe1b66031ebcdc3f0b043bb05a364e6fa3af751149",
+    "scripts/run_research_expansion_canary.py": "5aba09eee30301c373bce8965d47716138c5ad82b68fed4712b88eb8c28dd899",
+    "scripts/run_schema_feature_study.py": "6162afc7d6eab7e88b03223bdbede2e26fd646d810333d19a40bac6dcccb7460",
+    "scripts/run_v6_reliability_canary.py": "d3b5fbceec30216f6a126f9e834cd7f26f0410cdc13c4c77d1e70dfc4ea71491",
+    "scripts/scrape_history.py": "5b73f907e93685d29964f32c1026b7b869f65219157377c6899d42c53be7480d",
+    "scripts/search_season_pool.py": "70c3d8b40d9a126fd12ee4efee1845bd6c7798c09be77ddf49e9db2c9fbf396e",
+    "scripts/simulate_tomorrow.py": "ed415ec386bcbb66d5dca6a5246e54bcf492a8ea828e7fcd7b8f7f1be7abaf28",
+    "scripts/smoke.py": "b65467abc70d021f0ff1ef9c240200f5d45ad4ecd6fc4b8c6f14bb86960f0f5d",
+    "scripts/study_discovery_features.py": "25e3443c15a725a3d528f33b15f205090e329fff8e97219840b021ee49bea6d7",
+    "scripts/summarize_optimizer_campaign.py": "14628725b77ccbdf9f60c77c07557c5960c82117db74e0ea5f57a6714d9e7fa7",
+    "scripts/train.py": "4a6b285d756721f1eeafd2ff0ac703d38e5737d39027424ed6d531d0ae7bfd78",
+    "scripts/v5_memory_backoff.py": "886324116a5faa47510338707e24008977b09ecf9e34ce57387f5698cf6b3d8c",
+    "scripts/verify_official_snapshot.py": "5bea38b44d4a07028616e306c25f4ea1b6f1d3606a38e5224ebc227113a73ddf"
+  }
+}

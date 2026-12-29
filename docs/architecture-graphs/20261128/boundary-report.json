@@ -1,0 +1,1121 @@
+{
+  "violations": [
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "ima/operations.py",
+      "dst": "scrapper/historical/results.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scrapper/official_corpus.py",
+      "dst": "ima/research_sqlite.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scrapper/official_corpus.py",
+      "dst": "ima/research_storage.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scrapper/research_storage_io.py",
+      "dst": "ima/research_storage.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/audit_market_blend.py",
+      "dst": "ima/modeling.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/audit_official_coverage.py",
+      "dst": "ima/research_storage.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/audit_official_coverage.py",
+      "dst": "scrapper/official_corpus.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/audit_official_coverage.py",
+      "dst": "scrapper/research_storage_io.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/audit_research_proposals.py",
+      "dst": "ima/proposal_audit.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/backfill_horse_profiles.py",
+      "dst": "scrapper/horse_pages.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/benchmark_discovery_features.py",
+      "dst": "ima/feature_discovery_specs.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/benchmark_discovery_features.py",
+      "dst": "ima/feature_program.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/benchmark_discovery_features.py",
+      "dst": "ima/feature_sets.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/benchmark_discovery_features.py",
+      "dst": "ima/research_preparation.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/benchmark_discovery_features.py",
+      "dst": "ima/research_resources.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/benchmark_discovery_scheduler.py",
+      "dst": "ima/research_resources.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/benchmark_discovery_scheduler.py",
+      "dst": "ima/research_scheduler.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/benchmark_probit.py",
+      "dst": "ima/performance_probit.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/build_historical.py",
+      "dst": "ima/historical_sources.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/build_official_dataset.py",
+      "dst": "ima/research_object_lifecycle.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/build_official_dataset.py",
+      "dst": "ima/research_objects.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/build_official_dataset.py",
+      "dst": "ima/research_storage.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/build_official_dataset.py",
+      "dst": "ima/rich_features.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/build_official_dataset.py",
+      "dst": "ima/snapshot_input_inventory.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/build_official_dataset.py",
+      "dst": "scrapper/official_corpus.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/build_official_dataset.py",
+      "dst": "scrapper/research_storage_io.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/build_research_dataset.py",
+      "dst": "ima/dataset_registry.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/build_research_dataset.py",
+      "dst": "ima/dataset_specs.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/build_v4_dataset.py",
+      "dst": "ima/historical_sources.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/build_v4_dataset.py",
+      "dst": "ima/rich_features.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/bulk_history.py",
+      "dst": "scrapper/historical/bulk.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/collect_official_corpus.py",
+      "dst": "ima/research_storage.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/collect_official_corpus.py",
+      "dst": "scrapper/official_corpus.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/collect_official_corpus.py",
+      "dst": "scrapper/research_storage_io.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/collect_season_2026.py",
+      "dst": "scrapper/official_corpus.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/discover_features.py",
+      "dst": "ima/feature_discovery_specs.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/discover_features.py",
+      "dst": "ima/feature_program.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/discover_features.py",
+      "dst": "ima/feature_screening.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/discover_official_seeds.py",
+      "dst": "scrapper/official_corpus.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/enrich_mlflow_research_identity.py",
+      "dst": "ima/mlflow_tracking.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/enrich_pool_metrics.py",
+      "dst": "ima/data.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/enrich_pool_metrics.py",
+      "dst": "ima/experiments.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/enrich_pool_metrics.py",
+      "dst": "ima/pools.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/enrich_pool_metrics.py",
+      "dst": "ima/rich_features.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/evaluate_betting_ev.py",
+      "dst": "ima/betting_contracts.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/evaluate_betting_ev.py",
+      "dst": "ima/betting_ev.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/evaluate_betting_ev.py",
+      "dst": "ima/betting_settlement.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/evaluate_betting_ev.py",
+      "dst": "ima/betting_stakes.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/evaluate_betting_ev.py",
+      "dst": "ima/rank_distributions.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/evaluate_season_2026.py",
+      "dst": "ima/modeling.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/evaluate_season_2026.py",
+      "dst": "ima/pools.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/evaluate_season_2026.py",
+      "dst": "ima/rich_features.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/evaluate_season_2026.py",
+      "dst": "ima/season_evaluation.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/evaluate_season_2026.py",
+      "dst": "ima/season_features.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/evaluate_season_2026.py",
+      "dst": "ima/speed_features.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/export_mlflow_dashboard.py",
+      "dst": "ima/experiments.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/export_mlflow_dashboard.py",
+      "dst": "ima/mlflow_tracking.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/export_mlflow_dashboard.py",
+      "dst": "ima/pipeline_transparency.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/feature_exploration.py",
+      "dst": "ima/feature_exploration.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/feature_exploration.py",
+      "dst": "ima/feature_promotion.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/feature_exploration.py",
+      "dst": "ima/research_worker_runtime.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/feature_lifecycle.py",
+      "dst": "ima/feature_lifecycle.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/finalize_meeting.py",
+      "dst": "ima/operations.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/forecast_season_market.py",
+      "dst": "ima/modeling.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/forecast_season_market.py",
+      "dst": "ima/pools.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/import_results_to_mlflow.py",
+      "dst": "ima/mlflow_tracking.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/log_season_readiness.py",
+      "dst": "ima/mlflow_tracking.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/maintain_research_capacity.py",
+      "dst": "ima/research_cache_capacity.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/maintain_research_capacity.py",
+      "dst": "ima/research_cache_policy.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/maintain_research_capacity.py",
+      "dst": "ima/research_storage.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/optimize.py",
+      "dst": "ima/optimizer.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/optimize.py",
+      "dst": "ima/research_controller.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/optimize.py",
+      "dst": "ima/research_summary.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/paper_trade.py",
+      "dst": "ima/domain.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/paper_trade.py",
+      "dst": "ima/execution.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/paper_trade.py",
+      "dst": "ima/inference.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/paper_trade.py",
+      "dst": "ima/strategy.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/paper_trade.py",
+      "dst": "scrapper/pipeline.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/predict_frozen_season.py",
+      "dst": "ima/research_model_package.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/predict_pools.py",
+      "dst": "ima/inference.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/predict_pools.py",
+      "dst": "ima/pools.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/publish_latest_dashboard.py",
+      "dst": "ima/experiments.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/publish_latest_dashboard.py",
+      "dst": "ima/pipeline_transparency.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/reconcile_planner_billing.py",
+      "dst": "ima/openrouter_billing.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/refit_season_2026.py",
+      "dst": "ima/feature_sets.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/refit_season_2026.py",
+      "dst": "ima/modeling.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/refit_season_2026.py",
+      "dst": "ima/performance_probit.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/refit_season_2026.py",
+      "dst": "ima/pipeline_graph.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/refit_season_2026.py",
+      "dst": "ima/research_executor.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/refit_season_2026.py",
+      "dst": "ima/research_model_package.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/refit_season_2026.py",
+      "dst": "ima/research_specs.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/refit_season_2026.py",
+      "dst": "ima/research_transforms.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/refresh_official_snapshot.py",
+      "dst": "ima/research_storage.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/refresh_official_snapshot.py",
+      "dst": "scrapper/official_corpus.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/refresh_official_snapshot.py",
+      "dst": "scrapper/research_storage_io.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/reparse_official_history.py",
+      "dst": "scrapper/historical/results.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/replay_dataset_champions.py",
+      "dst": "ima/research_controller.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/replay_dataset_champions.py",
+      "dst": "ima/research_executor.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/replay_dataset_champions.py",
+      "dst": "ima/research_specs.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/replay_dataset_champions.py",
+      "dst": "ima/research_telemetry.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/report_season_2026.py",
+      "dst": "ima/pools.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/research_confirmation.py",
+      "dst": "ima/research_confirmation.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/research_confirmation.py",
+      "dst": "ima/research_meeting_study.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/research_confirmation.py",
+      "dst": "ima/research_study_seal.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/research_object_lifecycle.py",
+      "dst": "ima/research_object_lifecycle.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/research_object_lifecycle.py",
+      "dst": "ima/research_storage.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/research_storage.py",
+      "dst": "ima/research_control.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/research_storage.py",
+      "dst": "ima/research_storage.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_benter_grid.py",
+      "dst": "ima/auxiliary.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_benter_grid.py",
+      "dst": "ima/data.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_benter_grid.py",
+      "dst": "ima/experiments.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_benter_grid.py",
+      "dst": "ima/feature_sets.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_benter_grid.py",
+      "dst": "ima/mlflow_tracking.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_benter_grid.py",
+      "dst": "ima/rich_features.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_discovery_canary.py",
+      "dst": "ima/optimizer.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_discovery_canary.py",
+      "dst": "ima/research_v5.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_experiments.py",
+      "dst": "ima/data.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_experiments.py",
+      "dst": "ima/experiments.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_experiments.py",
+      "dst": "ima/mlflow_tracking.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_feature_study.py",
+      "dst": "ima/data.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_feature_study.py",
+      "dst": "ima/experiments.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_feature_study.py",
+      "dst": "ima/feature_analysis.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_feature_study.py",
+      "dst": "ima/feature_sets.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_feature_study.py",
+      "dst": "ima/modeling.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_feature_study.py",
+      "dst": "ima/pipeline_transparency.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_feature_study.py",
+      "dst": "ima/rich_features.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_research_expansion_canary.py",
+      "dst": "ima/optimizer.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_research_expansion_canary.py",
+      "dst": "ima/research_expansion.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_schema_feature_study.py",
+      "dst": "ima/data.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_schema_feature_study.py",
+      "dst": "ima/feature_analysis.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_schema_feature_study.py",
+      "dst": "ima/feature_sets.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_schema_feature_study.py",
+      "dst": "ima/rich_features.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_v6_reliability_canary.py",
+      "dst": "ima/dataset_registry.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_v6_reliability_canary.py",
+      "dst": "ima/research_executor.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_v6_reliability_canary.py",
+      "dst": "ima/research_preparation.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_v6_reliability_canary.py",
+      "dst": "ima/research_resources.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_v6_reliability_canary.py",
+      "dst": "ima/research_specs.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/run_v6_reliability_canary.py",
+      "dst": "ima/research_worker_runtime.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/scrape_history.py",
+      "dst": "scrapper/historical/results.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/search_season_pool.py",
+      "dst": "ima/modeling.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/search_season_pool.py",
+      "dst": "ima/probability_pool_search.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/simulate_tomorrow.py",
+      "dst": "ima/inference.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/simulate_tomorrow.py",
+      "dst": "ima/simulator.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/simulate_tomorrow.py",
+      "dst": "ima/strategy.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/simulate_tomorrow.py",
+      "dst": "scrapper/pipeline.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/smoke.py",
+      "dst": "ima/data.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/smoke.py",
+      "dst": "scrapper/browser_odds.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/smoke.py",
+      "dst": "scrapper/pipeline.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/study_discovery_features.py",
+      "dst": "ima/feature_discovery_specs.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/study_discovery_features.py",
+      "dst": "ima/feature_studies.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/study_discovery_features.py",
+      "dst": "ima/research_executor.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/study_discovery_features.py",
+      "dst": "ima/research_specs.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/summarize_optimizer_campaign.py",
+      "dst": "ima/research_evidence.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/train.py",
+      "dst": "ima/training.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/verify_official_snapshot.py",
+      "dst": "ima/research_objects.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/verify_official_snapshot.py",
+      "dst": "ima/research_storage.py",
+      "rule": "ima public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/verify_official_snapshot.py",
+      "dst": "scrapper/official_corpus.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "deep-cross-boundary-import",
+      "src": "scripts/verify_official_snapshot.py",
+      "dst": "scrapper/research_storage_io.py",
+      "rule": "scrapper public entrypoint"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/dataset_registry.py -> ima/feature_lifecycle.py -> ima/dataset_delta.py",
+      "dst": "ima/dataset_registry.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/dataset_registry.py -> ima/feature_promotion.py -> ima/research_lifecycle.py -> ima/research_publication.py -> ima/research_betting.py -> ima/research_expansion.py -> ima/openrouter_orchestrator.py -> ima/research_controller.py",
+      "dst": "ima/dataset_registry.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/dataset_registry.py -> ima/research_executor.py -> ima/feature_promotion.py -> ima/research_lifecycle.py -> ima/research_publication.py -> ima/research_betting.py -> ima/research_expansion.py -> ima/openrouter_orchestrator.py -> ima/research_controller.py",
+      "dst": "ima/dataset_registry.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/dataset_registry.py -> ima/research_expansion.py -> ima/openrouter_orchestrator.py -> ima/research_controller.py",
+      "dst": "ima/dataset_registry.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/openrouter_orchestrator.py -> ima/research_controller.py -> ima/research_executor.py -> ima/feature_promotion.py -> ima/research_lifecycle.py -> ima/research_publication.py -> ima/research_betting.py -> ima/research_expansion.py",
+      "dst": "ima/openrouter_orchestrator.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/openrouter_orchestrator.py -> ima/research_expansion.py",
+      "dst": "ima/openrouter_orchestrator.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/openrouter_orchestrator.py -> ima/research_v5.py -> ima/research_controller.py -> ima/research_executor.py -> ima/feature_promotion.py -> ima/research_lifecycle.py -> ima/research_publication.py -> ima/research_betting.py -> ima/research_expansion.py",
+      "dst": "ima/openrouter_orchestrator.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/experiments.py -> ima/research_specs.py",
+      "dst": "ima/experiments.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/feature_promotion.py -> ima/research_lifecycle.py -> ima/research_publication.py -> ima/research_betting.py -> ima/research_expansion.py -> ima/research_controller.py -> ima/research_executor.py",
+      "dst": "ima/feature_promotion.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/pipeline_graph.py -> ima/pool_selection.py",
+      "dst": "ima/pipeline_graph.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/research_controller.py -> ima/research_executor.py",
+      "dst": "ima/research_controller.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/research_expansion.py -> ima/research_controller.py",
+      "dst": "ima/research_expansion.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/research_expansion.py -> ima/research_external_planner.py",
+      "dst": "ima/research_expansion.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/research_expansion.py -> ima/research_lifecycle.py -> ima/research_publication.py -> ima/research_betting.py",
+      "dst": "ima/research_expansion.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/research_lifecycle.py -> ima/research_publication.py -> ima/research_worker_runtime.py",
+      "dst": "ima/research_lifecycle.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/research_controller.py -> ima/research_model_package.py -> ima/mlflow_tracking.py",
+      "dst": "ima/research_controller.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/research_controller.py -> ima/research_preparation.py -> ima/research_cache_capacity.py -> ima/feature_program.py -> ima/research_executor.py",
+      "dst": "ima/research_controller.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/research_controller.py -> ima/research_search.py",
+      "dst": "ima/research_controller.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/research_controller.py -> ima/research_v5.py",
+      "dst": "ima/research_controller.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/pipeline_graph.py -> ima/research_specs.py -> ima/pool_selection.py",
+      "dst": "ima/pipeline_graph.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/probabilistic_adapters.py -> ima/performance_distributions.py -> ima/performance_probit.py",
+      "dst": "ima/probabilistic_adapters.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/pool_selection.py -> ima/research_specs.py",
+      "dst": "ima/pool_selection.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/feature_lifecycle.py -> ima/dataset_delta.py",
+      "dst": "ima/feature_lifecycle.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/research_cache_capacity.py -> ima/research_preparation.py",
+      "dst": "ima/research_cache_capacity.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/research_storage.py -> ima/research_cache_policy.py -> ima/research_preparation.py",
+      "dst": "ima/research_storage.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/research_object_lifecycle.py -> ima/research_objects.py",
+      "dst": "ima/research_object_lifecycle.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "ima/research_storage.py -> ima/research_preparation.py",
+      "dst": "ima/research_storage.py",
+      "rule": "acyclic dependencies"
+    },
+    {
+      "type": "cycle",
+      "src": "scrapper/browser_odds.py -> scrapper/browser_pools.py",
+      "dst": "scrapper/browser_odds.py",
+      "rule": "acyclic dependencies"
+    }
+  ],
+  "count": 186
+}

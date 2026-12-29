@@ -1,0 +1,23 @@
+{
+  "engine": "Graphviz sfdp",
+  "seed": 42,
+  "splines": true,
+  "concentrate": false,
+  "node_overlap_removal": "prism",
+  "separation_points": 24,
+  "scope": "Same Megatect nodes and edges; layout only. Crossings are not eliminated.",
+  "routing_warnings": [
+    "lib/pathplan/shortest.c:182: source point not in any triangle",
+    "Warning: Could not create control points for multiple spline for edge (scrapper/browser_odds.py,scrapper/browser_pools.py)",
+    "lib/pathplan/shortest.c:193: destination point not in any triangle",
+    "Warning: Could not create control points for multiple spline for edge (ima/experiments.py,ima/research_specs.py)",
+    "lib/pathplan/shortest.c:193: destination point not in any triangle",
+    "Warning: Could not create control points for multiple spline for edge (ima/research_specs.py,ima/pool_selection.py)",
+    "lib/pathplan/shortest.c:182: source point not in any triangle",
+    "Warning: Could not create control points for multiple spline for edge (ima/pipeline_graph.py,ima/pool_selection.py)",
+    "lib/pathplan/shortest.c:193: destination point not in any triangle",
+    "Warning: Could not create control points for multiple spline for edge (ima/openrouter_orchestrator.py,ima/research_expansion.py)",
+    "lib/pathplan/shortest.c:182: source point not in any triangle",
+    "Warning: Could not create control points for multiple spline for edge (ima/research_external_planner.py,ima/research_expansion.py)"
+  ]
+}

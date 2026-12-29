@@ -1,0 +1,10 @@
+digraph architecture {
+  rankdir="LR";
+  "ima";
+  "scrapper";
+  "scripts";
+  "ima" -> "scrapper";
+  "scrapper" -> "ima";
+  "scripts" -> "ima";
+  "scripts" -> "scrapper";
+}
