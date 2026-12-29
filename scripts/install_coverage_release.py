@@ -19,6 +19,8 @@ import subprocess
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", type=Path, default=Path("/home/imaopt/acquisition/hkjc-20261002"))
+    parser.add_argument("--preserve-legacy-parser", action="store_true",
+                        help="Overlay coverage-release-r3 scrapper/ instead of candidate scrapper/")
     parser.add_argument("--apply", action="store_true", required=True)
     args = parser.parse_args()
     os.environ.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
@@ -37,16 +39,17 @@ def main():
     shutil.copy2(base / "coverage.json", backup / "coverage.json")
     link = base / "coverage-current"
     prior = str(link.resolve()) if link.exists() else str(legacy)
-    # The candidate supplies new coverage/storage code. Retain the entire deployed
-    # parser helper package, avoiding an unrelated parser upgrade in this repair.
-    for source in (legacy / "scrapper").rglob("*.py"):
-        target = release / "scrapper" / source.relative_to(legacy / "scrapper")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, target)
+    if args.preserve_legacy_parser:
+        for source in (legacy / "scrapper").rglob("*.py"):
+            target = release / "scrapper" / source.relative_to(legacy / "scrapper")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
     digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
-    assert digest(release / "scrapper/official_corpus.py") == digest(legacy / "scrapper/official_corpus.py")
+    if args.preserve_legacy_parser:
+        assert digest(release / "scrapper/official_corpus.py") == digest(legacy / "scrapper/official_corpus.py")
     metadata = {"previous_release": prior, "candidate": str(release),
-        "preserved_parser_sha256": digest(release / "scrapper/official_corpus.py"),
+        "parser_sha256": digest(release / "scrapper/official_corpus.py"),
+        "preserved_legacy_parser": bool(args.preserve_legacy_parser),
         "previous_report_sha256": digest(backup / "coverage.json"),
         "release_files": {str(p.relative_to(release)): digest(p)
             for directory in ("ima", "scrapper", "scripts", "deploy/systemd")
