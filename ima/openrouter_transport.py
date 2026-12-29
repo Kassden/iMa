@@ -159,33 +159,51 @@ def post_json_bounded(url: str, payload: dict[str, Any], config) -> dict[str, An
             emit(event, **({"exception_type": type(failure).__name__}
                            if failure is not None else {}))
 
+    def _http_activity_observed() -> bool:
+        for ev in events:
+            ph = ev.get("phase", "")
+            if ph in {"response_headers", "response_complete"} or ph.startswith(("http11.", "http2.")):
+                return True
+        return False
+
     async def send():
+        connect_timeout = min(float(config.timeout_seconds), 20.0)
+        client_timeout = httpx.Timeout(config.timeout_seconds, connect=connect_timeout)
+        max_attempts = 2 if float(config.timeout_seconds) >= 30.0 else 1
         async with asyncio.timeout(config.absolute_deadline_seconds):
-            async with httpx.AsyncClient(timeout=config.timeout_seconds) as client:
-                emit("request_started")
-                async with client.stream(
-                    "POST", url, json=payload,
-                    headers={"Authorization": f"Bearer {config.api_key}",
-                             "Content-Type": "application/json"},
-                    extensions={"trace": trace},
-                ) as response:
-                    # Save the generation identity before awaiting the full body.
-                    emit("response_headers", status_code=response.status_code,
-                         generation_id=response.headers.get("x-generation-id"),
-                         request_id=response.headers.get("x-request-id"),
-                         retry_after=response.headers.get("retry-after"))
-                    if response.status_code >= 400:
-                        error_raw = await response.aread()
-                        emit("response_error_body", status_code=response.status_code,
-                             **_sanitize_error_body(error_raw))
-                    response.raise_for_status()
-                    await response.aread()
-                    result = response.json()
-                    if not isinstance(result, dict):
-                        raise ValueError("OpenRouter response must be a JSON object")
-                    if config.response_observer:
-                        config.response_observer(result)
-                    return result
+            for attempt_idx in range(max_attempts):
+                try:
+                    async with httpx.AsyncClient(timeout=client_timeout) as client:
+                        if attempt_idx == 0:
+                            emit("request_started")
+                        async with client.stream(
+                            "POST", url, json=payload,
+                            headers={"Authorization": f"Bearer {config.api_key}",
+                                     "Content-Type": "application/json"},
+                            extensions={"trace": trace},
+                        ) as response:
+                            # Save the generation identity before awaiting the full body.
+                            emit("response_headers", status_code=response.status_code,
+                                 generation_id=response.headers.get("x-generation-id"),
+                                 request_id=response.headers.get("x-request-id"),
+                                 retry_after=response.headers.get("retry-after"))
+                            if response.status_code >= 400:
+                                error_raw = await response.aread()
+                                emit("response_error_body", status_code=response.status_code,
+                                     **_sanitize_error_body(error_raw))
+                            response.raise_for_status()
+                            await response.aread()
+                            result = response.json()
+                            if not isinstance(result, dict):
+                                raise ValueError("OpenRouter response must be a JSON object")
+                            if config.response_observer:
+                                config.response_observer(result)
+                            return result
+                except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                    remaining = float(config.absolute_deadline_seconds) - (time.monotonic() - started)
+                    if attempt_idx + 1 < max_attempts and not _http_activity_observed() and remaining > 25.0:
+                        continue
+                    raise exc
 
     try:
         result = asyncio.run(send())

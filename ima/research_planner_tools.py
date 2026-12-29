@@ -242,6 +242,14 @@ class ScientistToolContext:
         from .feature_sets import FEATURE_SCHEMAS
         for idx, prog in enumerate(parsed.programs):
             recipe = prog.recipe
+            if recipe.schema_version == 3 and recipe.model.kind == "catboost_classifier":
+                errors.append({
+                    "path": ["programs", idx, "recipe", "model", "kind"],
+                    "message": (
+                        "catboost_classifier is unsupported in schema_version=3 executor; "
+                        "use boosted, benter_conditional_logit, gaussian_probit, logit, or a regressor pipeline_graph"
+                    ),
+                })
             if recipe.feature_definitions:
                 schema_obj = FEATURE_SCHEMAS.get(recipe.feature_schema)
                 available = set(schema_obj.numeric) if schema_obj is not None else set()

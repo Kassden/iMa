@@ -212,6 +212,19 @@ class ScientistOrchestratorTest(unittest.TestCase):
             self.assertEqual(out["repair_count"], 1)
             self.assertAlmostEqual(out["usage"]["total_cost_usd"], 0.02)
 
+    def test_validate_proposal_draft_rejects_catboost_classifier_v3(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = ScientistToolContext(
+                Path(tmp),
+                evidence_bundle={"decision_id": "D000001", "evidence_id": "EV-1"},
+                limits={"trial_ceiling": 10, "max_new_programs": 4},
+            )
+            draft = _valid_decision("D000001", "EV-1")
+            draft["programs"][0]["recipe"]["model"] = {"kind": "catboost_classifier", "parameters": {"iterations": 20}}
+            res = ctx.validate_proposal_draft(decision=draft)
+            self.assertFalse(res["valid"])
+            self.assertTrue(any("catboost_classifier" in e["message"] for e in res["errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()
