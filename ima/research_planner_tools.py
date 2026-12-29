@@ -265,6 +265,31 @@ class ScientistToolContext:
                     name = feat_def.get("name") if isinstance(feat_def, dict) else feat_def.name
                     if name:
                         available.add(name)
+        discipline_path = self.campaign_dir / "experiment-discipline.json"
+        if not errors and discipline_path.is_file():
+            from copy import deepcopy
+            from .experiment_discipline import attempt_rows, linked_outcome, validate_decision
+            try:
+                snapshot = json.loads(discipline_path.read_text())
+                enriched = deepcopy(self.evidence_bundle)
+                index = {
+                    r["attempt_id"]: r
+                    for r in enriched.get("completed_trial_index", [])
+                    if isinstance(r, dict) and "attempt_id" in r
+                }
+                for row in attempt_rows(self.campaign_dir / "ledger.sqlite"):
+                    if row["status"] == "completed":
+                        outcome = linked_outcome(row)
+                        recipe = row["payload"].get("recipe")
+                        if recipe is not None:
+                            outcome["recipe"] = recipe
+                        else:
+                            outcome["recipe_availability"] = "missing_in_legacy_ledger"
+                        index[row["attempt_id"]] = outcome
+                enriched["completed_trial_index"] = list(index.values())
+                validate_decision(parsed, enriched, snapshot)
+            except ValueError as exc:
+                errors.append({"path": ["programs"], "message": str(exc)})
         if errors:
             return {"valid": False, "errors": errors}
         return {"valid": True, "program_count": len(parsed.programs), "trial_budget": parsed.trial_budget}

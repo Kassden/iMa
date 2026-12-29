@@ -839,6 +839,7 @@ def run_scientist_decision(
         "planning_reason": evidence_bundle.get("planning_reason"),
         "available_new_program_slots": evidence_bundle.get("available_new_program_slots"),
         "remaining_program_capacity": evidence_bundle.get("remaining_program_capacity"),
+        "experiment_discipline": evidence_bundle.get("experiment_discipline"),
         "belief_ledger": tool_context.get_belief_ledger(),
         "allowed_model_parameters": MODEL_PARAMETER_CONTRACTS,
         "adapter_recipe_examples": adapter_recipe_examples(),
