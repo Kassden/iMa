@@ -813,11 +813,19 @@ def run_scientist_decision(
         "2. Before mutating a parent or referencing columns, call get_trial_recipe(attempt_id) and "
         "inspect_feature_coverage(columns) so you never guess missing/sparse predictors or parent recipes.\n"
         "3. Prefer single-axis, paired-control mutations against the intact champion targeting a named "
-        "residual slice. Do not confuse untested_timeouts with falsified hypotheses.\n"
-        "4. Feature definitions must be typed numeric ASTs (never executable Python); never use "
-        "current-race outcomes, final odds, market probabilities, or targets as fundamental inputs. "
-        "Once baseline model families are mapped, test targeted recipe.feature_definitions against a "
-        "matched intact parent control to close specific residual slice gaps.\n"
+        "residual slice. Never re-propose a recipe/search signature already present in campaign history "
+        "(it deduplicates to 0 new trials); either mutate features/transforms/parameters or extend an "
+        "active non-fixed program_id via extensions.\n"
+        "4. Feature engineering: DO NOT use recipe.feature_discovery (Featuretools DFS times out on full "
+        "archives; set feature_discovery=null). Instead call list_feature_datasets and either: "
+        "(a) create fast vectorized domain features via recipe.feature_definitions (typed NumericExpression "
+        "AST with op in ref, constant, add, subtract, multiply, divide, negate, abs, log, sqrt, minimum, "
+        "maximum, power, matching physical units from formula_eligible_column_units / definition_examples, "
+        "and include 'feature_creation' in changed_axes), OR "
+        "(b) test an untested verified build from verified_feature_builds by setting recipe.dataset_ref "
+        "and recipe.extra_numeric_features (with 'feature_creation' in changed_axes) against the exact "
+        "champion recipe from get_trial_recipe. Never use current-race outcomes, final odds, market "
+        "probabilities, or targets as fundamental inputs.\n"
         "5. Schema rules: catboost_classifier is unsupported in schema_version=3 (use boosted, "
         "benter_conditional_logit, gaussian_probit, logit, or a regressor pipeline_graph); "
         "fixed_parameters=true requires max_trials=1 and search_space={}; when tuning "
@@ -841,6 +849,7 @@ def run_scientist_decision(
         "remaining_program_capacity": evidence_bundle.get("remaining_program_capacity"),
         "experiment_discipline": evidence_bundle.get("experiment_discipline"),
         "belief_ledger": tool_context.get_belief_ledger(),
+        "feature_lifecycle": tool_context.list_feature_datasets(),
         "allowed_model_parameters": MODEL_PARAMETER_CONTRACTS,
         "adapter_recipe_examples": adapter_recipe_examples(),
         "decision_schema": PlannerDecision.model_json_schema(),

@@ -98,6 +98,18 @@ SCIENTIST_TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "list_feature_datasets",
+            "description": (
+                "List verified reusable feature-build datasets in the dataset registry (for recipe.dataset_ref "
+                "+ recipe.extra_numeric_features), formula-eligible predictor columns with their physical units, "
+                "and unit-checked NumericExpression AST FeatureDefinition examples."
+            ),
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "validate_proposal_draft",
             "description": (
                 "Run authoritative local preflight validation on a candidate PlannerDecision JSON draft "
@@ -201,11 +213,72 @@ class ScientistToolContext:
             "lineage": result.get("lineage"),
         }
 
+    def _load_predictor_catalog(self, dataset_ref: str | None = None) -> dict[str, Any] | None:
+        if dataset_ref and self.registry_root is not None:
+            cand = self.registry_root / "datasets" / dataset_ref / "manifest.json"
+            if cand.is_file():
+                return (json.loads(cand.read_text()).get("predictor_catalog") or {})
+        if self.dataset_path is not None:
+            resolved = self.dataset_path.resolve()
+            for mf in (resolved.with_suffix(".manifest.json"), resolved.parent / "manifest.json"):
+                if mf.is_file():
+                    return (json.loads(mf.read_text()).get("predictor_catalog") or {})
+        return None
+
     def inspect_feature_coverage(self, *, columns: list[str]) -> dict[str, Any]:
         feats = self._load_features()
         if feats is None:
             return {"error": "No development dataset available"}
-        return inspect_feature_coverage(feats, columns)
+        cov = inspect_feature_coverage(feats, columns)
+        catalog = self._load_predictor_catalog()
+        if catalog and isinstance(cov.get("columns"), dict):
+            from .feature_lifecycle import _numeric_metadata
+            eligible_meta = _numeric_metadata(catalog)
+            for col, info in cov["columns"].items():
+                if isinstance(info, dict):
+                    meta = eligible_meta.get(col)
+                    raw_cat = catalog.get(col) if isinstance(catalog.get(col), dict) else {}
+                    info["unit"] = meta.unit if meta is not None else raw_cat.get("unit")
+                    info["formula_eligible"] = meta is not None
+        return cov
+
+    def list_feature_datasets(self) -> dict[str, Any]:
+        builds: list[dict[str, Any]] = []
+        if self.registry_root is not None and self.registry_root.is_dir():
+            from .feature_lifecycle import catalog as lifecycle_catalog
+            snap = lifecycle_catalog(self.registry_root, limit=20)
+            for row in snap.get("builds") or []:
+                builds.append({
+                    "build_id": row.get("build_id"),
+                    "dataset_id": row.get("dataset_id"),
+                    "parent_dataset_id": row.get("parent_dataset_id"),
+                    "feature_ids": row.get("feature_ids"),
+                    "definitions": row.get("definitions"),
+                })
+        pred_cat = self._load_predictor_catalog()
+        eligible_units: dict[str, str] = {}
+        examples: list[dict[str, Any]] = []
+        if pred_cat:
+            from .feature_lifecycle import _numeric_metadata, deterministic_candidate_definitions
+            meta = _numeric_metadata(pred_cat)
+            eligible_units = {k: v.unit for k, v in meta.items()}
+            examples = [d.model_dump(mode="json") for d in deterministic_candidate_definitions(pred_cat, limit=4)]
+        return {
+            "verified_feature_builds": builds,
+            "formula_eligible_column_units": eligible_units,
+            "definition_examples": examples,
+            "usage_notes": {
+                "create_new_features": (
+                    "Set recipe.schema_version=3, add FeatureDefinition objects to recipe.feature_definitions "
+                    "(op in ref, constant, add, subtract, multiply, divide, negate, abs, log, sqrt, minimum, "
+                    "maximum, power; matching unit dimensions), and include 'feature_creation' in changed_axes."
+                ),
+                "reuse_existing_build": (
+                    "Set recipe.dataset_ref to a verified dataset_id above, pass its feature_ids in "
+                    "recipe.extra_numeric_features, and include 'feature_creation' in changed_axes."
+                ),
+            },
+        }
 
     def validate_proposal_draft(self, *, decision: dict[str, Any]) -> dict[str, Any]:
         from pydantic import ValidationError
@@ -250,10 +323,42 @@ class ScientistToolContext:
                         "use boosted, benter_conditional_logit, gaussian_probit, logit, or a regressor pipeline_graph"
                     ),
                 })
+            if recipe.schema_version == 3 and recipe.feature_discovery is not None:
+                errors.append({
+                    "path": ["programs", idx, "recipe", "feature_discovery"],
+                    "message": (
+                        "feature_discovery (Featuretools DFS) exceeds full-archive fold deadlines; set "
+                        "feature_discovery=null and use fast vectorized recipe.feature_definitions (typed "
+                        "NumericExpression AST with 'feature_creation' in changed_axes) or reuse a verified "
+                        "dataset via recipe.dataset_ref + recipe.extra_numeric_features from list_feature_datasets"
+                    ),
+                })
+            if recipe.dataset_ref and self.registry_root is not None:
+                ds_manifest = self.registry_root / "datasets" / recipe.dataset_ref / "manifest.json"
+                if not ds_manifest.is_file():
+                    errors.append({
+                        "path": ["programs", idx, "recipe", "dataset_ref"],
+                        "message": f"Unknown dataset_ref={recipe.dataset_ref!r}; call list_feature_datasets for verified dataset_ids",
+                    })
+                else:
+                    ds_cat = json.loads(ds_manifest.read_text()).get("predictor_catalog") or {}
+                    missing_extra = [c for c in (recipe.extra_numeric_features or ()) if c not in ds_cat]
+                    if missing_extra:
+                        errors.append({
+                            "path": ["programs", idx, "recipe", "extra_numeric_features"],
+                            "message": f"Columns {missing_extra} not found in dataset_ref={recipe.dataset_ref!r}",
+                        })
             if recipe.feature_definitions:
                 schema_obj = FEATURE_SCHEMAS.get(recipe.feature_schema)
                 available = set(schema_obj.numeric) if schema_obj is not None else set()
                 available.update(recipe.extra_numeric_features or ())
+                pred_cat = self._load_predictor_catalog(recipe.dataset_ref)
+                eligible_meta = None
+                if pred_cat is not None:
+                    from .feature_lifecycle import _numeric_metadata
+                    eligible_meta = dict(_numeric_metadata(pred_cat))
+                from .feature_definitions import FeatureDefinition, validate_definition
+                from .feature_expressions import InputMetadata
                 for d_idx, feat_def in enumerate(recipe.feature_definitions):
                     refs = feat_def.get("input_refs", ()) if isinstance(feat_def, dict) else feat_def.input_refs
                     missing = [r for r in refs if r not in available]
@@ -262,32 +367,75 @@ class ScientistToolContext:
                             "path": ["programs", idx, "recipe", "feature_definitions", d_idx, "input_refs"],
                             "message": f"Inputs {missing} are not in feature_schema={recipe.feature_schema!r} or extra_numeric_features",
                         })
+                    elif eligible_meta is not None:
+                        try:
+                            defn_obj = feat_def if isinstance(feat_def, FeatureDefinition) else FeatureDefinition.model_validate(feat_def)
+                            ineligible = [r for r in defn_obj.input_refs if r not in eligible_meta]
+                            if ineligible:
+                                errors.append({
+                                    "path": ["programs", idx, "recipe", "feature_definitions", d_idx, "input_refs"],
+                                    "message": f"Inputs {ineligible} are categorical or ineligible for numeric AST formulas; call list_feature_datasets for formula_eligible_column_units",
+                                })
+                            else:
+                                validate_definition(defn_obj, eligible_meta)
+                                eligible_meta[defn_obj.name] = InputMetadata(unit=defn_obj.unit, dtype=defn_obj.dtype)
+                        except Exception as exc:
+                            errors.append({
+                                "path": ["programs", idx, "recipe", "feature_definitions", d_idx],
+                                "message": f"Formula/unit validation failed: {exc}",
+                            })
                     name = feat_def.get("name") if isinstance(feat_def, dict) else feat_def.name
                     if name:
                         available.add(name)
         discipline_path = self.campaign_dir / "experiment-discipline.json"
         if not errors and discipline_path.is_file():
             from copy import deepcopy
-            from .experiment_discipline import attempt_rows, linked_outcome, validate_decision
+            from .experiment_discipline import attempt_rows, linked_outcome, proposal_signature, validate_decision
             try:
                 snapshot = json.loads(discipline_path.read_text())
-                enriched = deepcopy(self.evidence_bundle)
-                index = {
-                    r["attempt_id"]: r
-                    for r in enriched.get("completed_trial_index", [])
-                    if isinstance(r, dict) and "attempt_id" in r
-                }
-                for row in attempt_rows(self.campaign_dir / "ledger.sqlite"):
-                    if row["status"] == "completed":
-                        outcome = linked_outcome(row)
-                        recipe = row["payload"].get("recipe")
-                        if recipe is not None:
-                            outcome["recipe"] = recipe
-                        else:
-                            outcome["recipe_availability"] = "missing_in_legacy_ledger"
-                        index[row["attempt_id"]] = outcome
-                enriched["completed_trial_index"] = list(index.values())
-                validate_decision(parsed, enriched, snapshot)
+                historical_by_sig: dict[str, list[dict[str, Any]]] = {}
+                for row in snapshot.get("programs") or []:
+                    sig = row.get("signature")
+                    if isinstance(sig, str) and sig:
+                        historical_by_sig.setdefault(sig, []).append(row)
+                for p_idx, prog in enumerate(parsed.programs):
+                    sig = proposal_signature(prog)
+                    for earlier in historical_by_sig.get(sig, []):
+                        if (
+                            earlier.get("proposal_id") == prog.proposal_id
+                            and earlier.get("evidence_ids") == list(prog.evidence_ids)
+                        ):
+                            continue
+                        errors.append({
+                            "path": ["programs", p_idx],
+                            "message": (
+                                f"Recipe/search signature already exists in campaign history as program "
+                                f"{earlier.get('program_id')} (status={earlier.get('status')}, "
+                                f"counts={earlier.get('counts')}); re-proposing it deduplicates to 0 new trials. "
+                                f"Extend an existing non-fixed program_id via extensions or mutate "
+                                f"recipe.feature_definitions, recipe.dataset_ref + extra_numeric_features, "
+                                f"transforms, calibration/blend parameters, or search_space."
+                            ),
+                        })
+                        break
+                if not errors:
+                    enriched = deepcopy(self.evidence_bundle)
+                    index = {
+                        r["attempt_id"]: r
+                        for r in enriched.get("completed_trial_index", [])
+                        if isinstance(r, dict) and "attempt_id" in r
+                    }
+                    for row in attempt_rows(self.campaign_dir / "ledger.sqlite"):
+                        if row["status"] == "completed":
+                            outcome = linked_outcome(row)
+                            recipe = row["payload"].get("recipe")
+                            if recipe is not None:
+                                outcome["recipe"] = recipe
+                            else:
+                                outcome["recipe_availability"] = "missing_in_legacy_ledger"
+                            index[row["attempt_id"]] = outcome
+                    enriched["completed_trial_index"] = list(index.values())
+                    validate_decision(parsed, enriched, snapshot)
             except ValueError as exc:
                 errors.append({"path": ["programs"], "message": str(exc)})
         if errors:
@@ -317,6 +465,8 @@ class ScientistToolContext:
                 return self.get_trial_recipe(attempt_id=str(args["attempt_id"]))
             if name == "inspect_feature_coverage":
                 return self.inspect_feature_coverage(columns=list(args.get("columns") or []))
+            if name == "list_feature_datasets":
+                return self.list_feature_datasets()
             if name == "validate_proposal_draft":
                 return self.validate_proposal_draft(decision=args.get("decision") or {})
             return {"error": f"Unknown tool: {name}"}

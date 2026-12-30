@@ -166,6 +166,9 @@ def post_json_bounded(url: str, payload: dict[str, Any], config) -> dict[str, An
                 return True
         return False
 
+    def _response_headers_observed() -> bool:
+        return any(ev.get("phase") in {"response_headers", "response_complete"} for ev in events)
+
     async def send():
         connect_timeout = min(float(config.timeout_seconds), 20.0)
         client_timeout = httpx.Timeout(config.timeout_seconds, connect=connect_timeout)
@@ -202,6 +205,11 @@ def post_json_bounded(url: str, payload: dict[str, Any], config) -> dict[str, An
                 except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
                     remaining = float(config.absolute_deadline_seconds) - (time.monotonic() - started)
                     if attempt_idx + 1 < max_attempts and not _http_activity_observed() and remaining > 25.0:
+                        continue
+                    raise exc
+                except (httpx.ReadError, httpx.RemoteProtocolError) as exc:
+                    remaining = float(config.absolute_deadline_seconds) - (time.monotonic() - started)
+                    if attempt_idx + 1 < max_attempts and not _response_headers_observed() and remaining > 35.0:
                         continue
                     raise exc
 

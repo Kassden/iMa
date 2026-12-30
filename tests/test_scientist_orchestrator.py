@@ -225,6 +225,55 @@ class ScientistOrchestratorTest(unittest.TestCase):
             self.assertFalse(res["valid"])
             self.assertTrue(any("catboost_classifier" in e["message"] for e in res["errors"]))
 
+    def test_rejects_feature_discovery_dfs_and_historical_duplicate_signatures(self) -> None:
+        from ima.experiment_discipline import proposal_signature
+        from ima.research_expansion import PlannerDecision
+
+        with tempfile.TemporaryDirectory() as tmp:
+            camp = Path(tmp)
+            ctx = ScientistToolContext(
+                camp,
+                evidence_bundle={"decision_id": "D000002", "evidence_id": "EV-2"},
+                limits={"trial_ceiling": 10, "max_new_programs": 4},
+            )
+            # 1. Reject slow Featuretools DFS feature_discovery on schema_version=3
+            dfs_draft = _valid_decision("D000002", "EV-2")
+            dfs_draft["programs"][0]["recipe"]["feature_discovery"] = {
+                "entities": ["horse"],
+                "measurements": ["speed_mps"],
+                "aggregates": ["mean"],
+                "windows_days": [90],
+                "max_depth": 1,
+                "max_selected": 8,
+                "selection": "mutual_information",
+            }
+            res_dfs = ctx.validate_proposal_draft(decision=dfs_draft)
+            self.assertFalse(res_dfs["valid"])
+            self.assertTrue(any("feature_discovery" in e["message"] for e in res_dfs["errors"]))
+
+            # 2. Reject already-completed (terminal_or_retired) identical signature
+            clean_draft = _valid_decision("D000002", "EV-2")
+            parsed_prog = PlannerDecision.model_validate(clean_draft).programs[0]
+            sig = proposal_signature(parsed_prog)
+            (camp / "experiment-discipline.json").write_text(json.dumps({
+                "schema_version": 1,
+                "programs": [{
+                    "program_id": "old-prog-1234",
+                    "proposal_id": "P0_done",
+                    "evidence_ids": ["EV-1"],
+                    "signature": sig,
+                    "status": "terminal_or_retired",
+                    "pending_trials": 0,
+                    "counts": {"completed": 1},
+                    "fixed_parameters": True,
+                }],
+                "outcomes": [],
+                "counts": {"programs": 1, "attempts": 1, "pending_programs": 0},
+            }))
+            res_dup = ctx.validate_proposal_draft(decision=clean_draft)
+            self.assertFalse(res_dup["valid"])
+            self.assertTrue(any("old-prog-1234" in e["message"] for e in res_dup["errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()

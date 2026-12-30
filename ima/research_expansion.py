@@ -1999,6 +1999,8 @@ def run_expansion_campaign(config):
                         dependency,request = _dependency_request(search.programs[pid].recipe,context,directory,revision,environment)
                         fold_candidates.append((pid,dependency,request))
                     for pid,dependency,request in fold_candidates:
+                        if len(preparing) + len(fold_preparing) + len(building_datasets) >= config.max_active_preparations:
+                            break
                         if dependency is None:
                             continue
                         if fold_state.blocked(dependency):
