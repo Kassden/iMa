@@ -274,6 +274,183 @@ class ScientistOrchestratorTest(unittest.TestCase):
             self.assertFalse(res_dup["valid"])
             self.assertTrue(any("old-prog-1234" in e["message"] for e in res_dup["errors"]))
 
+    def test_dataset_ref_fixed_parent_control_requires_dataset_build_and_feature_creation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            camp = root / "campaign"
+            camp.mkdir()
+            reg = root / "registry"
+            ds_id = "dataset-" + "a" * 64
+            feat_id = "dfs_" + "1" * 24
+            ds_dir = reg / "datasets" / ds_id
+            ds_dir.mkdir(parents=True)
+            (ds_dir / "manifest.json").write_text(json.dumps({
+                "dataset_id": ds_id,
+                "predictor_catalog": {
+                    feat_id: {
+                        "eligible": True, "unit": "1", "dtype": "float64",
+                        "temporal_scope": "pre_race", "target_tainted": False,
+                    }
+                },
+            }))
+            ledger = ResearchLedger(camp / "ledger.sqlite")
+            parent_recipe = {
+                "schema_version": 3,
+                "feature_schema": "baseline-v1",
+                "model": {"kind": "boosted", "parameters": {"max_iter": 20}},
+                "blend": {"kind": "none"},
+            }
+            rec = ledger.reserve_attempt("parent-sig", {"program_id": "P0", "recipe": parent_recipe})
+            ledger.complete_attempt(rec.attempt_id, {
+                "status": "completed",
+                "objective_name": "mean_race_log_loss",
+                "objective_value": 2.1,
+                "lineage": {"protocol_hash": "p" * 64, "evaluation_population_hash": "e" * 64},
+            })
+
+            ctx = ScientistToolContext(
+                camp,
+                registry_root=reg,
+                evidence_bundle={"decision_id": "D000003", "evidence_id": "EV-3"},
+                limits={"trial_ceiling": 10, "max_new_programs": 4},
+            )
+            # Read-only check: list_feature_datasets should not create feature-lifecycle dirs
+            fd = ctx.list_feature_datasets()
+            self.assertFalse((reg / "feature-lifecycle").exists())
+            self.assertIn("dataset_build", fd["usage_notes"]["reuse_existing_build"])
+            self.assertIn("feature_creation", fd["usage_notes"]["reuse_existing_build"])
+
+            # Missing dataset_build on a fixed parent control must be rejected
+            draft_missing_axis = _valid_decision("D000003", "EV-3")
+            prog = draft_missing_axis["programs"][0]
+            prog["parent_trial_ids"] = [rec.attempt_id]
+            prog["changed_axes"] = ["feature_creation"]
+            prog["recipe"]["dataset_ref"] = ds_id
+            prog["recipe"]["extra_numeric_features"] = [feat_id]
+            res_bad = ctx.validate_proposal_draft(decision=draft_missing_axis)
+            self.assertFalse(res_bad["valid"])
+            self.assertTrue(any("dataset_ref" in e["message"] for e in res_bad["errors"]))
+
+            # Including both dataset_build and feature_creation must pass
+            draft_ok = json.loads(json.dumps(draft_missing_axis))
+            draft_ok["programs"][0]["changed_axes"] = ["dataset_build", "feature_creation"]
+            res_ok = ctx.validate_proposal_draft(decision=draft_ok)
+            self.assertTrue(res_ok["valid"], res_ok)
+
+    def test_feature_definitions_allow_catalog_eligible_inputs_and_check_units(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            camp = root / "campaign"
+            camp.mkdir()
+            ds = root / "features.parquet"
+            ds.write_bytes(b"")
+            (root / "manifest.json").write_text(json.dumps({
+                "predictor_catalog": {
+                    "past_race_speed_last_mps": {
+                        "eligible": True, "unit": "mps", "dtype": "float64",
+                        "temporal_scope": "pre_race", "target_tainted": False,
+                        "nonmissing": 1000, "distinct": 500,
+                    },
+                    "past_race_speed_mean_5_mps": {
+                        "eligible": True, "unit": "mps", "dtype": "float64",
+                        "temporal_scope": "pre_race", "target_tainted": False,
+                        "nonmissing": 1000, "distinct": 500,
+                    },
+                    "declared_weight": {
+                        "eligible": True, "unit": "kg", "dtype": "float64",
+                        "temporal_scope": "pre_race", "target_tainted": False,
+                        "nonmissing": 1000, "distinct": 200,
+                    },
+                }
+            }))
+            ctx = ScientistToolContext(
+                camp,
+                dataset_path=ds,
+                evidence_bundle={"decision_id": "D000004", "evidence_id": "EV-4"},
+                limits={"trial_ceiling": 10, "max_new_programs": 4},
+            )
+            # Valid formula using catalog-eligible columns not in baseline-v1 schema
+            draft = _valid_decision("D000004", "EV-4")
+            draft["programs"][0]["recipe"]["feature_definitions"] = [{
+                "name": "speed_delta_recent",
+                "expression_ast": {
+                    "op": "subtract",
+                    "args": [
+                        {"op": "ref", "ref": "past_race_speed_last_mps"},
+                        {"op": "ref", "ref": "past_race_speed_mean_5_mps"},
+                    ],
+                },
+                "input_refs": ["past_race_speed_last_mps", "past_race_speed_mean_5_mps"],
+                "unit": "mps",
+            }]
+            res_ok = ctx.validate_proposal_draft(decision=draft)
+            self.assertTrue(res_ok["valid"], res_ok)
+
+            # Unit mismatch (mps expression declared as kg) must be rejected
+            bad_unit = json.loads(json.dumps(draft))
+            bad_unit["programs"][0]["recipe"]["feature_definitions"][0]["unit"] = "kg"
+            res_bad = ctx.validate_proposal_draft(decision=bad_unit)
+            self.assertFalse(res_bad["valid"])
+            self.assertTrue(any("Formula/unit validation failed" in e["message"] for e in res_bad["errors"]))
+
+    def test_list_feature_datasets_filters_unready_builds_and_stays_compact(self) -> None:
+        from ima.feature_sets import NOTEBOOK_RICH_SCHEMA
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reg = root / "registry"
+            (reg / "feature-lifecycle").mkdir(parents=True)
+            ds = root / "features.parquet"
+            ds.write_bytes(b"")
+            cat = {}
+            for col in NOTEBOOK_RICH_SCHEMA.numeric:
+                cat[col] = {
+                    "eligible": True, "unit": "1", "dtype": "float64",
+                    "temporal_scope": "pre_race", "target_tainted": False,
+                    "nonmissing": 10000, "distinct": 500,
+                }
+            for i in range(240 - len(cat)):
+                cat[f"extra_numeric_predictor_{i:03d}"] = {
+                    "eligible": True, "unit": "1", "dtype": "float64",
+                    "temporal_scope": "pre_race", "target_tainted": False,
+                    "nonmissing": 10000, "distinct": 500,
+                }
+            (root / "manifest.json").write_text(json.dumps({"predictor_catalog": cat}))
+
+            fake_builds = [
+                {"build_id": "feature-build-" + "0" * 64, "status": "rejected", "dataset_id": None},
+                {"build_id": "feature-build-" + "1" * 64, "status": "pending", "dataset_id": None},
+            ] + [
+                {
+                    "build_id": f"feature-build-{i:064x}",
+                    "status": "ready",
+                    "dataset_id": f"dataset-{i:064x}",
+                    "parent_dataset_id": "dataset-" + "f" * 64,
+                    "feature_ids": [f"dfs_{i:024x}"],
+                    "model_outcome_count": 0,
+                    "definitions": [{
+                        "name": f"feat_{i}",
+                        "feature_id": f"dfs_{i:024x}",
+                        "unit": "1",
+                        "input_refs": ["actual_weight", "declared_weight"],
+                        "expression_ast": {"op": "divide", "args": [{"op": "ref", "ref": "declared_weight"}, {"op": "ref", "ref": "actual_weight"}]},
+                    }],
+                }
+                for i in range(2, 16)
+            ]
+            ctx = ScientistToolContext(root, dataset_path=ds, registry_root=reg)
+            with patch("ima.feature_lifecycle.catalog", return_value={"builds": fake_builds}):
+                out = ctx.list_feature_datasets()
+            self.assertEqual(len(out["verified_feature_builds"]), 10)
+            self.assertTrue(all(b["dataset_id"] for b in out["verified_feature_builds"]))
+            self.assertTrue(all(
+                "expression_ast" not in d
+                for b in out["verified_feature_builds"]
+                for d in b["definitions"]
+            ))
+            encoded = json.dumps(out, separators=(",", ":"), default=str)
+            self.assertLess(len(encoded), 16_000)
+
 
 if __name__ == "__main__":
     unittest.main()

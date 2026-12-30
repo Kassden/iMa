@@ -1999,8 +1999,6 @@ def run_expansion_campaign(config):
                         dependency,request = _dependency_request(search.programs[pid].recipe,context,directory,revision,environment)
                         fold_candidates.append((pid,dependency,request))
                     for pid,dependency,request in fold_candidates:
-                        if len(preparing) + len(fold_preparing) + len(building_datasets) >= config.max_active_preparations:
-                            break
                         if dependency is None:
                             continue
                         if fold_state.blocked(dependency):
@@ -2011,6 +2009,8 @@ def run_expansion_campaign(config):
                         if not fold_state.can_prepare(dependency):
                             continue
                         if not ledger.retry_ready('fold:'+dependency):continue
+                        if len(preparing) + len(fold_preparing) + len(building_datasets) >= config.max_active_preparations:
+                            break
                         context = contexts[pid]
                         workload = _workload(request.recipe,context["rows"],revision,environment,stage="preparation")
                         estimate = preparation_estimator.estimate(workload)

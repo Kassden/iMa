@@ -244,17 +244,32 @@ class ScientistToolContext:
 
     def list_feature_datasets(self) -> dict[str, Any]:
         builds: list[dict[str, Any]] = []
-        if self.registry_root is not None and self.registry_root.is_dir():
+        if self.registry_root is not None and (self.registry_root / "feature-lifecycle").is_dir():
             from .feature_lifecycle import catalog as lifecycle_catalog
             snap = lifecycle_catalog(self.registry_root, limit=20)
             for row in snap.get("builds") or []:
+                if row.get("status") != "ready" or not row.get("dataset_id"):
+                    continue
+                compact_defs = [
+                    {
+                        "name": d.get("name"),
+                        "feature_id": d.get("feature_id"),
+                        "unit": d.get("unit"),
+                        "input_refs": d.get("input_refs"),
+                    }
+                    for d in (row.get("definitions") or [])
+                    if isinstance(d, dict)
+                ]
                 builds.append({
                     "build_id": row.get("build_id"),
                     "dataset_id": row.get("dataset_id"),
                     "parent_dataset_id": row.get("parent_dataset_id"),
                     "feature_ids": row.get("feature_ids"),
-                    "definitions": row.get("definitions"),
+                    "model_outcome_count": row.get("model_outcome_count", 0),
+                    "definitions": compact_defs,
                 })
+                if len(builds) >= 10:
+                    break
         pred_cat = self._load_predictor_catalog()
         eligible_units: dict[str, str] = {}
         examples: list[dict[str, Any]] = []
@@ -262,7 +277,7 @@ class ScientistToolContext:
             from .feature_lifecycle import _numeric_metadata, deterministic_candidate_definitions
             meta = _numeric_metadata(pred_cat)
             eligible_units = {k: v.unit for k, v in meta.items()}
-            examples = [d.model_dump(mode="json") for d in deterministic_candidate_definitions(pred_cat, limit=4)]
+            examples = [d.model_dump(mode="json") for d in deterministic_candidate_definitions(pred_cat, limit=3)]
         return {
             "verified_feature_builds": builds,
             "formula_eligible_column_units": eligible_units,
@@ -275,7 +290,9 @@ class ScientistToolContext:
                 ),
                 "reuse_existing_build": (
                     "Set recipe.dataset_ref to a verified dataset_id above, pass its feature_ids in "
-                    "recipe.extra_numeric_features, and include 'feature_creation' in changed_axes."
+                    "recipe.extra_numeric_features, and include BOTH 'dataset_build' and 'feature_creation' "
+                    "in changed_axes (proposal_audit requires 'dataset_build' when dataset_ref changes and "
+                    "'feature_creation' for extra_numeric_features)."
                 ),
             },
         }
@@ -330,7 +347,8 @@ class ScientistToolContext:
                         "feature_discovery (Featuretools DFS) exceeds full-archive fold deadlines; set "
                         "feature_discovery=null and use fast vectorized recipe.feature_definitions (typed "
                         "NumericExpression AST with 'feature_creation' in changed_axes) or reuse a verified "
-                        "dataset via recipe.dataset_ref + recipe.extra_numeric_features from list_feature_datasets"
+                        "dataset via recipe.dataset_ref + recipe.extra_numeric_features from list_feature_datasets "
+                        "(with both 'dataset_build' and 'feature_creation' in changed_axes)"
                     ),
                 })
             if recipe.dataset_ref and self.registry_root is not None:
@@ -357,6 +375,7 @@ class ScientistToolContext:
                 if pred_cat is not None:
                     from .feature_lifecycle import _numeric_metadata
                     eligible_meta = dict(_numeric_metadata(pred_cat))
+                    available.update(eligible_meta.keys())
                 from .feature_definitions import FeatureDefinition, validate_definition
                 from .feature_expressions import InputMetadata
                 for d_idx, feat_def in enumerate(recipe.feature_definitions):
@@ -365,7 +384,7 @@ class ScientistToolContext:
                     if missing:
                         errors.append({
                             "path": ["programs", idx, "recipe", "feature_definitions", d_idx, "input_refs"],
-                            "message": f"Inputs {missing} are not in feature_schema={recipe.feature_schema!r} or extra_numeric_features",
+                            "message": f"Inputs {missing} are not in feature_schema={recipe.feature_schema!r}, extra_numeric_features, or formula_eligible_column_units",
                         })
                     elif eligible_meta is not None:
                         try:
@@ -378,7 +397,10 @@ class ScientistToolContext:
                                 })
                             else:
                                 validate_definition(defn_obj, eligible_meta)
-                                eligible_meta[defn_obj.name] = InputMetadata(unit=defn_obj.unit, dtype=defn_obj.dtype)
+                                meta_entry = InputMetadata(unit=defn_obj.unit, dtype=defn_obj.dtype)
+                                eligible_meta[defn_obj.name] = meta_entry
+                                eligible_meta[defn_obj.feature_id] = meta_entry
+                                available.add(defn_obj.feature_id)
                         except Exception as exc:
                             errors.append({
                                 "path": ["programs", idx, "recipe", "feature_definitions", d_idx],
@@ -388,11 +410,11 @@ class ScientistToolContext:
                     if name:
                         available.add(name)
         discipline_path = self.campaign_dir / "experiment-discipline.json"
-        if not errors and discipline_path.is_file():
+        if not errors:
             from copy import deepcopy
             from .experiment_discipline import attempt_rows, linked_outcome, proposal_signature, validate_decision
             try:
-                snapshot = json.loads(discipline_path.read_text())
+                snapshot = json.loads(discipline_path.read_text()) if discipline_path.is_file() else {"programs": []}
                 historical_by_sig: dict[str, list[dict[str, Any]]] = {}
                 for row in snapshot.get("programs") or []:
                     sig = row.get("signature")
