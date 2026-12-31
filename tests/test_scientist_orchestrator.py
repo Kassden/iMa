@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -575,6 +576,119 @@ class ScientistOrchestratorTest(unittest.TestCase):
             self.assertIsNotNone(loaded_bin)
             self.assertTrue(loaded_bin.startswith("LEGEND:"))
             self.assertTrue(loaded_bin.endswith("OK"))
+
+    def test_load_operator_directive_rejects_symlink_and_not_injected(self) -> None:
+        from ima.openrouter_orchestrator import _load_operator_directive
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            secret = root / "outside-secret.txt"
+            secret.write_text("SECRET: do not follow symlink", encoding="utf-8")
+            campaign = root / "campaign"
+            campaign.mkdir()
+            link = campaign / "operator-directive.txt"
+            link.symlink_to(secret)
+
+            self.assertIsNone(_load_operator_directive(campaign))
+
+            evidence = {"decision_id": "D000302", "evidence_id": "EV-302", "planning_reason": "queue_low"}
+            limits = {"trial_ceiling": 10, "max_new_programs": 4}
+            ctx = ScientistToolContext(campaign, evidence_bundle=evidence, limits=limits)
+            dec = _valid_decision("D000302", "EV-302")
+            captured: list[dict] = []
+
+            def fake_post(url, payload, cfg):
+                captured.append(json.loads(json.dumps(payload)))
+                return {
+                    "id": "gen-symlink",
+                    "usage": {"prompt_tokens": 500, "completion_tokens": 80, "cost": 0.002},
+                    "choices": [{"message": {"role": "assistant", "content": json.dumps(dec)}}],
+                }
+
+            cfg = OpenRouterConfig(api_key="test-key", model="deepseek/deepseek-v4-pro")
+            with patch.object(orch, "_post_json", side_effect=fake_post):
+                run_scientist_decision(evidence, limits, cfg, tool_context=ctx, max_tool_turns=2)
+
+            dyn_payload = json.loads(captured[0]["messages"][2]["content"])
+            self.assertNotIn("operator_directive", dyn_payload)
+
+    def test_load_operator_directive_bounded_read_on_large_file(self) -> None:
+        from ima.openrouter_orchestrator import _load_operator_directive
+
+        with tempfile.TemporaryDirectory() as tmp:
+            camp = Path(tmp)
+            target = camp / "operator-directive.txt"
+            target.write_bytes(b"B" * (256 * 1024))
+
+            read_sizes: list[int | None] = []
+            orig_open = Path.open
+
+            class _CountingReader:
+                def __init__(self, fh):
+                    self._fh = fh
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, exc_type, exc, tb):
+                    return self._fh.__exit__(exc_type, exc, tb)
+
+                def read(self, size: int = -1):
+                    read_sizes.append(size)
+                    return self._fh.read(size)
+
+            def wrapped_open(path_self: Path, mode: str = "r", *args, **kwargs):
+                fh = orig_open(path_self, mode, *args, **kwargs)
+                if path_self == target and "b" in mode:
+                    return _CountingReader(fh)
+                return fh
+
+            with patch.object(Path, "open", wrapped_open):
+                loaded = _load_operator_directive(camp)
+
+            self.assertEqual(loaded, "B" * 4096)
+            self.assertEqual(len(loaded), 4096)
+            self.assertEqual(read_sizes, [(4096 + 1024) * 4])
+
+    def test_system_prompt_references_only_defined_scientist_tools(self) -> None:
+        from ima.research_planner_tools import SCIENTIST_TOOL_SCHEMAS
+
+        with tempfile.TemporaryDirectory() as tmp:
+            campaign = Path(tmp)
+            evidence = {"decision_id": "D000301", "evidence_id": "EV-301", "planning_reason": "queue_low"}
+            limits = {"trial_ceiling": 10, "max_new_programs": 4}
+            ctx = ScientistToolContext(campaign, evidence_bundle=evidence, limits=limits)
+            dec = _valid_decision("D000301", "EV-301")
+            captured: list[dict] = []
+
+            def fake_post(url, payload, cfg):
+                captured.append(json.loads(json.dumps(payload)))
+                return {
+                    "id": "gen-sysprompt",
+                    "usage": {"prompt_tokens": 500, "completion_tokens": 80, "cost": 0.002},
+                    "choices": [{"message": {"role": "assistant", "content": json.dumps(dec)}}],
+                }
+
+            cfg = OpenRouterConfig(api_key="test-key", model="deepseek/deepseek-v4-pro")
+            with patch.object(orch, "_post_json", side_effect=fake_post):
+                run_scientist_decision(evidence, limits, cfg, tool_context=ctx, max_tool_turns=2)
+
+            sys_prompt = captured[0]["messages"][0]["content"]
+            defined_tools = {t["function"]["name"] for t in SCIENTIST_TOOL_SCHEMAS}
+            self.assertNotIn("search_local_papers", sys_prompt)
+
+            called_tools = set(re.findall(r"\b(?:re-)?call\s+([a-z][a-z0-9_]+)\b", sys_prompt))
+            paren_tools = set(re.findall(r"\b([a-z]+_[a-z0-9_]+)\(", sys_prompt))
+            verb_tools = {
+                tok
+                for tok in re.findall(
+                    r"\b((?:get|list|slice|inspect|validate|search|fetch|query|run|check|read|load|find|describe)_[a-z0-9_]+)\b",
+                    sys_prompt,
+                )
+                if tok != "search_space"
+            }
+            referenced_tools = called_tools | paren_tools | verb_tools
+            self.assertEqual(referenced_tools, defined_tools)
 
     def test_flex_tier_omits_response_format_and_standard_tier_preserves_it(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

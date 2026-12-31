@@ -6,6 +6,7 @@ import http.client
 import json
 import os
 import re
+import stat
 import time
 import urllib.error
 import urllib.request
@@ -818,14 +819,15 @@ def _load_operator_directive(
         return None
     path = Path(campaign_dir) / "operator-directive.txt"
     try:
-        if not path.is_file():
+        st = os.lstat(path)
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
             return None
-        text = path.read_text(encoding="utf-8", errors="replace").strip()
+        with path.open("rb") as fh:
+            raw = fh.read((max_chars + 1024) * 4)
     except OSError:
         return None
-    if not text:
-        return None
-    return text[:max_chars]
+    text = raw.decode("utf-8", errors="replace").strip()[:max_chars]
+    return text or None
 
 
 def run_scientist_decision(
@@ -862,7 +864,7 @@ def run_scientist_decision(
         "call slice_champion_errors to see where the current champion loses the most log-loss relative "
         "to the market on development folds.\n"
         "2. Before mutating a parent or referencing columns, call get_trial_recipe(attempt_id) and "
-        "inspect_feature_coverage(columns) (and search_local_papers when relevant) so you never guess "
+        "inspect_feature_coverage(columns) so you never guess "
         "missing/sparse predictors or parent recipes.\n"
         "3. Prefer single-axis, paired-control mutations against the intact champion targeting a named "
         "residual slice. Never re-propose a recipe/search signature already present in campaign history "
