@@ -82,6 +82,8 @@ def build_config(args: argparse.Namespace, protocol_path: Path) -> CampaignConfi
         research_policy="self_learning_v2",
         planner_mode=args.planner_mode,
         model=args.model,
+        service_tier=args.service_tier,
+        provider_endpoint=args.provider_endpoint,
         planner_reasoning_effort=args.reasoning_effort,
         max_total_cost_usd=args.max_total_cost_usd if args.planner_mode == "openrouter" else None,
         max_output_tokens=args.max_output_tokens,
@@ -121,6 +123,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--mlflow-uri", default=None)
     parser.add_argument("--planner-mode", choices=["openrouter", "external", "fixture"], default="openrouter")
     parser.add_argument("--model", default="deepseek/deepseek-v4.1-flash")
+    parser.add_argument("--service-tier", choices=("flex",), default=None)
+    parser.add_argument("--provider-endpoint", default=None)
     parser.add_argument("--reasoning-effort", default="medium")
     parser.add_argument("--max-total-cost-usd", type=float, default=10.0)
     parser.add_argument("--max-output-tokens", type=int, default=16384)
