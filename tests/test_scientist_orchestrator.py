@@ -780,6 +780,246 @@ class ScientistOrchestratorTest(unittest.TestCase):
                         json.dumps(json.loads(repair_msg), sort_keys=True, separators=(",", ":")),
                     )
 
+    def test_validate_proposal_draft_rejects_d000157_catalog_only_transform_columns(self) -> None:
+        """Reproduce D000153/D000157: transforms referencing raw catalog predictors not in effective numeric schema."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            camp = root / "campaign"
+            camp.mkdir()
+            reg = root / "registry"
+            ds_id = "dataset-" + "b" * 64
+            ready_dfs_col = "dfs_" + "4" * 24
+            ds_dir = reg / "datasets" / ds_id
+            ds_dir.mkdir(parents=True)
+            (ds_dir / "manifest.json").write_text(json.dumps({
+                "dataset_id": ds_id,
+                "predictor_catalog": {
+                    ready_dfs_col: {
+                        "eligible": True,
+                        "unit": "1",
+                        "dtype": "float64",
+                        "temporal_scope": "pre_race",
+                        "source_family": "validated_formula",
+                        "target_tainted": False,
+                    },
+                    "past_race_speed_mean_5_mps": {
+                        "eligible": True,
+                        "unit": "m/s",
+                        "dtype": "float64",
+                        "temporal_scope": "pre_race",
+                        "source_family": "past_race",
+                        "target_tainted": False,
+                    },
+                    "past_race_speed_std_5_mps": {
+                        "eligible": True,
+                        "unit": "m/s",
+                        "dtype": "float64",
+                        "temporal_scope": "pre_race",
+                        "source_family": "past_race",
+                        "target_tainted": False,
+                    },
+                    "tainted_post_race_col": {
+                        "eligible": True,
+                        "unit": "1",
+                        "dtype": "float64",
+                        "temporal_scope": "current_outcome",
+                        "source_family": "post_race",
+                        "target_tainted": True,
+                    },
+                },
+            }))
+
+            evidence = {
+                "decision_id": "D000157",
+                "evidence_id": "EV-157",
+                "feature_profile": {
+                    "unavailable_transform_columns": ["horse_age"],
+                    "unavailable_transform_columns_by_window": {
+                        "all_history": ["horse_age"],
+                        "trailing_3_years": ["horse_age"],
+                    },
+                },
+            }
+            ctx = ScientistToolContext(
+                camp,
+                registry_root=reg,
+                evidence_bundle=evidence,
+                limits={"trial_ceiling": 10, "max_new_programs": 4},
+            )
+
+            def make_draft(transforms: list[dict], *, extra_numeric: list[str] | None = None,
+                           drop_families: list[str] | None = None,
+                           feature_defs: list[dict] | None = None) -> dict:
+                draft = _valid_decision("D000157", "EV-157")
+                prog = draft["programs"][0]
+                prog["changed_axes"] = ["transform"]
+                prog["recipe"] = {
+                    "schema_version": 3,
+                    "feature_schema": "notebook-rich-v2",
+                    "drop_feature_families": drop_families or [],
+                    "dataset_ref": ds_id,
+                    "extra_numeric_features": extra_numeric if extra_numeric is not None else [ready_dfs_col],
+                    "feature_definitions": feature_defs,
+                    "transforms": transforms,
+                    "model": {"kind": "boosted", "parameters": {"max_iter": 20}},
+                    "blend": {"kind": "none"},
+                }
+                return draft
+
+            # 1. Exact D000157 failure: race_relative_center on raw catalog predictor past_race_speed_mean_5_mps
+            speed_cv_def = {
+                "name": "speed_coefficient_of_variation",
+                "unit": "1",
+                "dtype": "float64",
+                "entity_key": "horse_id",
+                "cutoff_rule": "strict_before",
+                "time_scope": "pre_race",
+                "source_families": ["registered_rich_history"],
+                "input_refs": ["past_race_speed_std_5_mps", "past_race_speed_mean_5_mps"],
+                "expression_ast": {
+                    "op": "divide",
+                    "args": [
+                        {"op": "ref", "ref": "past_race_speed_std_5_mps"},
+                        {"op": "ref", "ref": "past_race_speed_mean_5_mps"},
+                    ],
+                },
+                "hypothesis": "Normalized speed dispersion is a scale-free reliability signal.",
+            }
+            d157 = make_draft(
+                [{"kind": "race_relative_center", "parameters": {"columns": ["past_race_speed_mean_5_mps"]}}],
+                feature_defs=[speed_cv_def],
+            )
+            res_d157 = ctx.validate_proposal_draft(decision=d157)
+            self.assertFalse(res_d157["valid"])
+            self.assertTrue(
+                any(
+                    "past_race_speed_mean_5_mps is a raw catalog predictor, not in the effective numeric feature schema" in e["message"]
+                    and "feature_definitions" in e["message"]
+                    for e in res_d157["errors"]
+                ),
+                res_d157,
+            )
+
+            # 2. numeric_interaction referencing a raw catalog predictor is also rejected
+            d_inter = make_draft(
+                [{"kind": "numeric_interaction", "parameters": {"columns": ["prior_win_rate", "past_race_speed_mean_5_mps"]}}],
+            )
+            res_inter = ctx.validate_proposal_draft(decision=d_inter)
+            self.assertFalse(res_inter["valid"])
+            self.assertTrue(any("past_race_speed_mean_5_mps" in e["message"] for e in res_inter["errors"]), res_inter)
+
+            # 3. Same-recipe feature_definitions output referenced in transforms is rejected (not in effective numeric schema)
+            d_same_def = make_draft(
+                [{"kind": "race_relative_center", "parameters": {"columns": ["speed_coefficient_of_variation"]}}],
+                feature_defs=[speed_cv_def],
+            )
+            res_same_def = ctx.validate_proposal_draft(decision=d_same_def)
+            self.assertFalse(res_same_def["valid"])
+            self.assertTrue(
+                any("speed_coefficient_of_variation" in e["message"] and "feature_definitions" in e["message"]
+                    for e in res_same_def["errors"]),
+                res_same_def,
+            )
+
+            # 4. Ready dfs_* column in dataset_ref NOT declared in extra_numeric_features is rejected with guidance
+            d_undeclared_dfs = make_draft(
+                [{"kind": "race_relative_center", "parameters": {"columns": [ready_dfs_col]}}],
+                extra_numeric=[],
+            )
+            res_undeclared = ctx.validate_proposal_draft(decision=d_undeclared_dfs)
+            self.assertFalse(res_undeclared["valid"])
+            self.assertTrue(
+                any(ready_dfs_col in e["message"] and "extra_numeric_features" in e["message"]
+                    for e in res_undeclared["errors"]),
+                res_undeclared,
+            )
+
+            # 5. Dropped feature family column referenced in transforms is rejected
+            d_dropped = make_draft(
+                [{"kind": "race_relative_center", "parameters": {"columns": ["prior_win_rate"]}}],
+                drop_families=["past_performance"],
+            )
+            res_dropped = ctx.validate_proposal_draft(decision=d_dropped)
+            self.assertFalse(res_dropped["valid"])
+            self.assertTrue(
+                any("prior_win_rate" in e["message"] and "drop_feature_families" in e["message"]
+                    for e in res_dropped["errors"]),
+                res_dropped,
+            )
+
+            # 6. Fold-unavailable column from evidence feature_profile is rejected
+            d_unavail = make_draft(
+                [{"kind": "race_relative_center", "parameters": {"columns": ["horse_age"]}}],
+            )
+            res_unavail = ctx.validate_proposal_draft(decision=d_unavail)
+            self.assertFalse(res_unavail["valid"])
+            self.assertTrue(
+                any("horse_age" in e["message"] and "no numeric observations" in e["message"]
+                    for e in res_unavail["errors"]),
+                res_unavail,
+            )
+
+            # 7. Categorical schema column referenced in transforms is rejected
+            d_cat = make_draft(
+                [{"kind": "race_relative_center", "parameters": {"columns": ["venue"]}}],
+            )
+            res_cat = ctx.validate_proposal_draft(decision=d_cat)
+            self.assertFalse(res_cat["valid"])
+            self.assertTrue(
+                any("venue" in e["message"] and "categorical" in e["message"] for e in res_cat["errors"]),
+                res_cat,
+            )
+
+            # 8. Ineligible/target-tainted column in extra_numeric_features is rejected (and not admitted to effective_numeric)
+            d_tainted = make_draft(
+                [{"kind": "race_relative_center", "parameters": {"columns": ["tainted_post_race_col"]}}],
+                extra_numeric=["tainted_post_race_col"],
+            )
+            res_tainted = ctx.validate_proposal_draft(decision=d_tainted)
+            self.assertFalse(res_tainted["valid"])
+            self.assertTrue(
+                any("tainted_post_race_col" in e["message"] and "ineligible" in e["message"]
+                    for e in res_tainted["errors"]),
+                res_tainted,
+            )
+
+            # 9. Valid base numeric column AND valid ready dataset_ref dfs_* column in transforms PASS!
+            d_valid = make_draft(
+                [
+                    {"kind": "race_relative_center", "parameters": {"columns": ["prior_win_rate", ready_dfs_col]}},
+                    {"kind": "numeric_interaction", "parameters": {"columns": ["prior_win_rate", ready_dfs_col]}},
+                ],
+                extra_numeric=[ready_dfs_col],
+            )
+            res_valid = ctx.validate_proposal_draft(decision=d_valid)
+            self.assertTrue(res_valid["valid"], res_valid)
+
+    def test_system_prompt_documents_transform_effective_numeric_schema_rule(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            campaign = Path(tmp)
+            evidence = {"decision_id": "D000303", "evidence_id": "EV-303", "planning_reason": "queue_low"}
+            limits = {"trial_ceiling": 10, "max_new_programs": 4}
+            ctx = ScientistToolContext(campaign, evidence_bundle=evidence, limits=limits)
+            dec = _valid_decision("D000303", "EV-303")
+            captured: list[dict] = []
+
+            def fake_post(url, payload, cfg):
+                captured.append(json.loads(json.dumps(payload)))
+                return {
+                    "id": "gen-transform-rule",
+                    "usage": {"prompt_tokens": 500, "completion_tokens": 80, "cost": 0.002},
+                    "choices": [{"message": {"role": "assistant", "content": json.dumps(dec)}}],
+                }
+
+            cfg = OpenRouterConfig(api_key="test-key", model="deepseek/deepseek-v4-pro")
+            with patch.object(orch, "_post_json", side_effect=fake_post):
+                run_scientist_decision(evidence, limits, cfg, tool_context=ctx, max_tool_turns=2)
+
+            sys_prompt = captured[0]["messages"][0]["content"]
+            self.assertIn("recipe.transforms", sys_prompt)
+            self.assertIn("race_relative_center", sys_prompt)
+            self.assertIn("effective numeric schema", sys_prompt)
+
 
 if __name__ == "__main__":
     unittest.main()
