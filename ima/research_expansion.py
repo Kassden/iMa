@@ -258,9 +258,14 @@ def plan_decision(evidence: dict, config) -> dict:
                              "trial_budget": sum(p["max_trials"] for p in programs), "programs": programs},
                 "usage": {"cost_status": "fixture"}}
     from .openrouter_orchestrator import OpenRouterConfig
-    remote = OpenRouterConfig.from_env(model=config.model, max_output_tokens=config.max_output_tokens,
-                                      timeout_seconds=config.planner_timeout_seconds,
-                                      reasoning_effort=config.planner_reasoning_effort)
+    remote = OpenRouterConfig.from_env(
+        model=config.model,
+        service_tier=getattr(config, "service_tier", None),
+        provider_endpoint=getattr(config, "provider_endpoint", None),
+        max_output_tokens=config.max_output_tokens,
+        timeout_seconds=config.planner_timeout_seconds,
+        reasoning_effort=config.planner_reasoning_effort,
+    )
     calls = []
     transport_events = []
     transport_number = 0

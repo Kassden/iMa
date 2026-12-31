@@ -847,6 +847,66 @@ class RuntimeFixtureTests(unittest.TestCase):
         self.assertLessEqual(item.trial_budget, 1)
         self.assertLessEqual(len(item.programs), 1)
 
+    def test_plan_decision_forwards_service_tier_and_provider_endpoint(self):
+        from ima.openrouter_orchestrator import OpenRouterConfig
+        from ima.research_expansion import plan_decision
+
+        with tempfile.TemporaryDirectory() as directory:
+            campaign = Path(directory)
+            for research_policy, target_fn in (
+                ("self_learning_v2", "ima.openrouter_orchestrator.run_scientist_decision"),
+                ("expansion_v6", "ima.openrouter_orchestrator.choose_research_decision"),
+            ):
+                with self.subTest(research_policy=research_policy):
+                    cfg = SimpleNamespace(
+                        campaign_dir=campaign,
+                        planner_mode="openrouter",
+                        research_policy=research_policy,
+                        model="deepseek/deepseek-v4-pro",
+                        service_tier="flex",
+                        provider_endpoint="deepinfra/fp8/flex",
+                        max_output_tokens=16384,
+                        planner_timeout_seconds=900,
+                        planner_reasoning_effort="medium",
+                        proposal_batch_size=64,
+                        max_new_programs_per_decision=12,
+                        max_pending_programs=64,
+                        dataset_path=None,
+                        dataset_registry_path=None,
+                    )
+                    captured = {}
+
+                    def fake_from_env(**kwargs):
+                        captured.update(kwargs)
+                        return OpenRouterConfig(
+                            api_key="test-key",
+                            model=kwargs["model"],
+                            service_tier=kwargs.get("service_tier"),
+                            provider_endpoint=kwargs.get("provider_endpoint"),
+                            max_output_tokens=kwargs["max_output_tokens"],
+                            timeout_seconds=kwargs["timeout_seconds"],
+                            reasoning_effort=kwargs.get("reasoning_effort"),
+                        )
+
+                    def fake_planner(*args, **kwargs):
+                        remote = args[2]
+                        return {
+                            "service_tier": remote.service_tier,
+                            "provider_endpoint": remote.provider_endpoint,
+                            "model": remote.model,
+                        }
+
+                    with patch("ima.openrouter_orchestrator.OpenRouterConfig.from_env", side_effect=fake_from_env), \
+                         patch(target_fn, side_effect=fake_planner):
+                        out = plan_decision({"decision_id": "D000001", "evidence_id": "e1"}, cfg)
+
+                    self.assertEqual(captured["service_tier"], "flex")
+                    self.assertEqual(captured["provider_endpoint"], "deepinfra/fp8/flex")
+                    self.assertEqual(captured["model"], "deepseek/deepseek-v4-pro")
+                    self.assertEqual(captured["timeout_seconds"], 900)
+                    self.assertEqual(out["service_tier"], "flex")
+                    self.assertEqual(out["provider_endpoint"], "deepinfra/fp8/flex")
+
     def test_tiny_chronological_campaign_completes_through_real_cli(self):
         from ima.research_store import ResearchLedger
         from tests.test_research_controller import ResearchControllerTests

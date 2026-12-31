@@ -5,10 +5,12 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable
 
 from .experiments import ExperimentSpec
@@ -208,6 +210,28 @@ def _proposal_payload_from_response(response: dict[str, Any]) -> dict[str, Any]:
     return parsed
 
 
+def _extract_json_object(content: str) -> Any:
+    try:
+        return json.loads(content)
+    except json.JSONDecodeError:
+        stripped = content.strip()
+        fence = re.search(r"```(?:json)?\s*\n?(.*?)\n?\s*```", stripped, re.DOTALL)
+        if fence:
+            try:
+                return json.loads(fence.group(1).strip())
+            except json.JSONDecodeError:
+                pass
+        start = stripped.find("{")
+        if start != -1:
+            try:
+                parsed, end = json.JSONDecoder().raw_decode(stripped, start)
+                if isinstance(parsed, dict) and not stripped[end:].strip():
+                    return parsed
+            except json.JSONDecodeError:
+                pass
+        raise
+
+
 def _json_message_from_response(response: dict[str, Any]) -> Any:
     try:
         content = response["choices"][0]["message"]["content"]
@@ -219,7 +243,7 @@ def _json_message_from_response(response: dict[str, Any]) -> Any:
             "exhausted its token budget during reasoning"
         )
     try:
-        parsed = json.loads(content)
+        parsed = _extract_json_object(content)
     except json.JSONDecodeError as exc:
         raise OpenRouterError(f"OpenRouter planner returned non-JSON content: {content[:200]}") from exc
     return parsed
@@ -785,6 +809,25 @@ def _reconcile_decision_budget(raw: dict[str, Any], limits: dict[str, int]) -> d
     return patched
 
 
+def _load_operator_directive(
+    campaign_dir: Path | str | None,
+    max_chars: int = 4096,
+) -> str | None:
+    """Read optional live steering text from campaign_dir/operator-directive.txt."""
+    if not campaign_dir or max_chars <= 0:
+        return None
+    path = Path(campaign_dir) / "operator-directive.txt"
+    try:
+        if not path.is_file():
+            return None
+        text = path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return None
+    if not text:
+        return None
+    return text[:max_chars]
+
+
 def run_scientist_decision(
     evidence_bundle: dict[str, Any],
     limits: dict[str, int],
@@ -807,21 +850,34 @@ def run_scientist_decision(
         "You are the iMa self-learning horse-racing ML research scientist. "
         "There is NO 80/20 Benter lane quota: allocate compute purely by expected scientific "
         "information gain across Benter conditional logit, boosted trees, probit, and composed graphs. "
+        "The two initial user JSON messages form one logical bundle: the first contains static schemas "
+        "and contracts; the second contains current decision identity, limits, belief_ledger, "
+        "feature_lifecycle, and optional operator_directive. "
+        "If operator_directive is present in the initial context (including compact symbolic/DSL "
+        "notation with a LEGEND), treat it as highest-priority research steering for slice targeting, "
+        "banned falsified axes, and candidate mechanisms, while strictly obeying schema, leakage, "
+        "and validate_proposal_draft rules.\n"
         "Follow a strict scientific loop on every decision:\n"
-        "1. Call get_belief_ledger and slice_champion_errors to see where the current champion loses "
-        "the most log-loss relative to the market on development folds.\n"
+        "1. Read belief_ledger directly from the initial user context (do NOT re-call get_belief_ledger); "
+        "call slice_champion_errors to see where the current champion loses the most log-loss relative "
+        "to the market on development folds.\n"
         "2. Before mutating a parent or referencing columns, call get_trial_recipe(attempt_id) and "
-        "inspect_feature_coverage(columns) so you never guess missing/sparse predictors or parent recipes.\n"
+        "inspect_feature_coverage(columns) (and search_local_papers when relevant) so you never guess "
+        "missing/sparse predictors or parent recipes.\n"
         "3. Prefer single-axis, paired-control mutations against the intact champion targeting a named "
         "residual slice. Never re-propose a recipe/search signature already present in campaign history "
         "(it deduplicates to 0 new trials); either mutate features/transforms/parameters or extend an "
         "active non-fixed program_id via extensions.\n"
         "4. Feature engineering: DO NOT use recipe.feature_discovery (Featuretools DFS times out on full "
-        "archives; set feature_discovery=null). Instead call list_feature_datasets and either: "
+        "archives; set feature_discovery=null). Read feature_lifecycle directly from the initial user "
+        "context (do NOT re-call list_feature_datasets) and either: "
         "(a) create fast vectorized domain features via recipe.feature_definitions (typed NumericExpression "
         "AST with op in ref, constant, add, subtract, multiply, divide, negate, abs, log, sqrt, minimum, "
         "maximum, power, matching physical units from formula_eligible_column_units / definition_examples, "
-        "and include 'feature_creation' in changed_axes), OR "
+        "and include 'feature_creation' in changed_axes — catalog columns not in the base 127 schema, "
+        "such as past_race_speed_mean_5_mps, are valid inputs inside feature_definitions AST expressions, "
+        "NOT raw entries in pipeline.numeric_features or extra_numeric_features unless produced by a "
+        "ready dataset_ref), OR "
         "(b) test an untested verified build from verified_feature_builds by setting recipe.dataset_ref "
         "and recipe.extra_numeric_features (include BOTH 'dataset_build' and 'feature_creation' in "
         "changed_axes) against the exact champion recipe from get_trial_recipe. Never use current-race "
@@ -837,8 +893,14 @@ def run_scientist_decision(
         "When ready, respond with ONLY the final valid PlannerDecision JSON object (no markdown fences)."
     )
 
-    compact_init = {
-        "task": "self_learning_scientist_decision_v2",
+    static_init = {
+        "task": "Propose scientifically disciplined self-learning experiments after inspecting campaign evidence with tools.",
+        "allowed_model_parameters": MODEL_PARAMETER_CONTRACTS,
+        "adapter_recipe_examples": adapter_recipe_examples(),
+        "decision_schema": PlannerDecision.model_json_schema(),
+    }
+
+    dynamic_init: dict[str, Any] = {
         "required_identity": {
             "decision_id": evidence_bundle["decision_id"],
             "evidence_id": evidence_bundle["evidence_id"],
@@ -850,14 +912,15 @@ def run_scientist_decision(
         "experiment_discipline": evidence_bundle.get("experiment_discipline"),
         "belief_ledger": tool_context.get_belief_ledger(),
         "feature_lifecycle": tool_context.list_feature_datasets(),
-        "allowed_model_parameters": MODEL_PARAMETER_CONTRACTS,
-        "adapter_recipe_examples": adapter_recipe_examples(),
-        "decision_schema": PlannerDecision.model_json_schema(),
     }
+    directive = _load_operator_directive(getattr(tool_context, "campaign_dir", None))
+    if directive:
+        dynamic_init["operator_directive"] = directive
 
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": system_prompt},
-        {"role": "user", "content": json.dumps(compact_init, separators=(",", ":"), default=str)},
+        {"role": "user", "content": json.dumps(static_init, sort_keys=True, separators=(",", ":"))},
+        {"role": "user", "content": json.dumps(dynamic_init, sort_keys=True, separators=(",", ":"), default=str)},
     ]
 
     usage_rows: list[dict[str, Any]] = []
@@ -878,7 +941,7 @@ def run_scientist_decision(
         if allow_tools:
             payload["tools"] = SCIENTIST_TOOL_SCHEMAS
             payload["tool_choice"] = "auto"
-        else:
+        elif config.service_tier != "flex":
             payload["response_format"] = {"type": "json_object"}
         payload |= _service_tier_option(config) | _provider_route(config) | _reasoning_options(config)
 
@@ -912,7 +975,7 @@ def run_scientist_decision(
                     "role": "tool",
                     "tool_call_id": call.get("id") or f"call_{turn}_{len(tool_trace)}",
                     "name": fn_name,
-                    "content": json.dumps(result, separators=(",", ":"), default=str)[:16_000],
+                    "content": json.dumps(result, sort_keys=True, separators=(",", ":"), default=str)[:16_000],
                 })
             continue
 
@@ -922,7 +985,7 @@ def run_scientist_decision(
             raw = _reconcile_decision_budget(raw, limits)
             preflight = tool_context.validate_proposal_draft(decision=raw)
             if not preflight.get("valid"):
-                raise ValueError(json.dumps(preflight.get("errors") or preflight, separators=(",", ":")))
+                raise ValueError(json.dumps(preflight.get("errors") or preflight, sort_keys=True, separators=(",", ":")))
             decision = PlannerDecision.model_validate(raw)
             if decision.decision_id != evidence_bundle["decision_id"] or decision.evidence_id != evidence_bundle["evidence_id"]:
                 raise ValueError("Decision identity or evidence watermark mismatch")
@@ -955,7 +1018,7 @@ def run_scientist_decision(
                         "for max_trials>1 or non-empty search_space set fixed_parameters=false and "
                         "only use parameter names listed in allowed_model_parameters[recipe.model.kind]."
                     ),
-                }, separators=(",", ":")),
+                }, sort_keys=True, separators=(",", ":")),
             })
 
     raise OpenRouterError("Scientist orchestrator exhausted tool turns without a valid decision")

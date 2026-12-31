@@ -451,6 +451,221 @@ class ScientistOrchestratorTest(unittest.TestCase):
             encoded = json.dumps(out, separators=(",", ":"), default=str)
             self.assertLess(len(encoded), 16_000)
 
+    def test_static_prefix_is_byte_identical_across_decisions_and_directives(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            campaign = Path(tmp)
+            limits = {"trial_ceiling": 10, "max_new_programs": 4}
+            captured: list[dict] = []
+
+            def run_once(decision_id: str, evidence_id: str) -> dict:
+                evidence = {"decision_id": decision_id, "evidence_id": evidence_id, "planning_reason": "queue_low"}
+                ctx = ScientistToolContext(campaign, evidence_bundle=evidence, limits=limits)
+                dec = _valid_decision(decision_id, evidence_id)
+
+                def fake_post(url, payload, cfg):
+                    captured.append(json.loads(json.dumps(payload)))
+                    return {
+                        "id": f"gen-{decision_id}",
+                        "usage": {"prompt_tokens": 800, "completion_tokens": 120, "cost": 0.005},
+                        "choices": [{"message": {"role": "assistant", "content": json.dumps(dec)}}],
+                    }
+
+                cfg = OpenRouterConfig(api_key="test-key", model="deepseek/deepseek-v4-pro", service_tier="flex")
+                with patch.object(orch, "_post_json", side_effect=fake_post):
+                    return run_scientist_decision(evidence, limits, cfg, tool_context=ctx, max_tool_turns=4)
+
+            run_once("D000101", "EV-101")
+
+            # Mutate campaign belief ledger AND add a super-coded operator-directive.txt before decision 2.
+            ledger = ResearchLedger(campaign / "ledger.sqlite")
+            rec = ledger.reserve_attempt(
+                "sig-new",
+                {
+                    "program_id": "P_new",
+                    "recipe": {
+                        "schema_version": 3,
+                        "feature_schema": "baseline-v1",
+                        "model": {"kind": "boosted", "parameters": {"max_iter": 25}},
+                        "blend": {"kind": "none"},
+                    },
+                },
+            )
+            ledger.complete_attempt(rec.attempt_id, {
+                "status": "completed",
+                "objective_name": "mean_race_log_loss",
+                "objective_value": 2.11,
+                "lineage": {"protocol_hash": "p" * 64, "evaluation_population_hash": "e" * 64},
+            })
+            dsl_directive = "LEGEND: S=slice B=ban M=mech\nS:>183d_layoff | B:dfs,catboost | M:speed_delta_ast"
+            (campaign / "operator-directive.txt").write_text(dsl_directive + "\n", encoding="utf-8")
+
+            run_once("D000102", "EV-102")
+
+            self.assertEqual(len(captured), 2)
+            p1, p2 = captured
+            self.assertEqual(len(p1["messages"]), 3)
+            self.assertEqual(len(p2["messages"]), 3)
+            # System prompt, static schema user message, and tool schemas must be 100% byte-identical.
+            self.assertEqual(p1["messages"][0], p2["messages"][0])
+            self.assertEqual(p1["messages"][1], p2["messages"][1])
+            self.assertEqual(p1["tools"], p2["tools"])
+            self.assertNotEqual(p1["messages"][2], p2["messages"][2])
+
+            static_payload = json.loads(p1["messages"][1]["content"])
+            self.assertEqual(
+                set(static_payload.keys()),
+                {"task", "allowed_model_parameters", "adapter_recipe_examples", "decision_schema"},
+            )
+            self.assertEqual(
+                p1["messages"][1]["content"],
+                json.dumps(static_payload, sort_keys=True, separators=(",", ":")),
+            )
+
+            dyn1 = json.loads(p1["messages"][2]["content"])
+            dyn2 = json.loads(p2["messages"][2]["content"])
+            self.assertNotIn("operator_directive", dyn1)
+            self.assertEqual(dyn2["operator_directive"], dsl_directive)
+            self.assertEqual(dyn1["required_identity"]["decision_id"], "D000101")
+            self.assertEqual(dyn2["required_identity"]["decision_id"], "D000102")
+
+            sys_prompt = p1["messages"][0]["content"]
+            self.assertIn("do NOT re-call get_belief_ledger", sys_prompt)
+            self.assertIn("do NOT re-call list_feature_datasets", sys_prompt)
+            self.assertIn("past_race_speed_mean_5_mps", sys_prompt)
+            self.assertIn("pipeline.numeric_features", sys_prompt)
+            self.assertIn("operator_directive", sys_prompt)
+
+    def test_load_operator_directive_edge_cases(self) -> None:
+        from ima.openrouter_orchestrator import _load_operator_directive
+
+        self.assertIsNone(_load_operator_directive(None))
+        with tempfile.TemporaryDirectory() as tmp:
+            camp = Path(tmp)
+            # Absent file
+            self.assertIsNone(_load_operator_directive(camp))
+
+            # Directory with same name (non-regular file)
+            target = camp / "operator-directive.txt"
+            target.mkdir()
+            self.assertIsNone(_load_operator_directive(camp))
+            target.rmdir()
+
+            # Empty and whitespace-only
+            target.write_text("", encoding="utf-8")
+            self.assertIsNone(_load_operator_directive(camp))
+            target.write_text("   \n\t  \n", encoding="utf-8")
+            self.assertIsNone(_load_operator_directive(camp))
+
+            # Valid symbolic DSL trimmed cleanly
+            dsl = "LEGEND: T=target !=ban\nT:sprint_1200m !=feature_discovery"
+            target.write_text(f"  {dsl}  \n", encoding="utf-8")
+            self.assertEqual(_load_operator_directive(camp), dsl)
+
+            # Truncation at 4096 chars
+            long_text = "A" * 5000
+            target.write_text(long_text, encoding="utf-8")
+            loaded = _load_operator_directive(camp)
+            self.assertIsNotNone(loaded)
+            self.assertEqual(len(loaded), 4096)
+            self.assertEqual(loaded, "A" * 4096)
+
+            # Invalid UTF-8 bytes handled with replacement rather than raising
+            target.write_bytes(b"LEGEND:\xff\xfeOK")
+            loaded_bin = _load_operator_directive(camp)
+            self.assertIsNotNone(loaded_bin)
+            self.assertTrue(loaded_bin.startswith("LEGEND:"))
+            self.assertTrue(loaded_bin.endswith("OK"))
+
+    def test_flex_tier_omits_response_format_and_standard_tier_preserves_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            campaign = Path(tmp)
+            evidence = {"decision_id": "D000201", "evidence_id": "EV-201", "planning_reason": "queue_low"}
+            limits = {"trial_ceiling": 10, "max_new_programs": 4}
+            ctx = ScientistToolContext(campaign, evidence_bundle=evidence, limits=limits)
+
+            bad_decision = _valid_decision("D000201", "EV-201")
+            bad_decision["trial_budget"] = 4
+            bad_decision["programs"][0]["max_trials"] = 4  # invalid with fixed_parameters=True
+            good_decision = _valid_decision("D000201", "EV-201")
+
+            for service_tier, final_content in (
+                ("flex", f"```json\n{json.dumps(good_decision)}\n```"),
+                (None, json.dumps(good_decision)),
+            ):
+                with self.subTest(service_tier=service_tier):
+                    seen_payloads: list[dict] = []
+                    responses = [
+                        {
+                            "id": "gen-tool-0",
+                            "usage": {"prompt_tokens": 500, "completion_tokens": 40, "cost": 0.002},
+                            "choices": [{
+                                "message": {
+                                    "role": "assistant",
+                                    "content": "",
+                                    "tool_calls": [
+                                        {"id": "c1", "type": "function", "function": {"name": "slice_champion_errors", "arguments": "{}"}},
+                                    ],
+                                }
+                            }],
+                        },
+                        {
+                            "id": "gen-non-tool-bad",
+                            "usage": {"prompt_tokens": 700, "completion_tokens": 90, "cost": 0.003},
+                            "choices": [{"message": {"role": "assistant", "content": json.dumps(bad_decision)}}],
+                        },
+                        {
+                            "id": "gen-repair-good",
+                            "usage": {"prompt_tokens": 900, "completion_tokens": 95, "cost": 0.004},
+                            "choices": [{"message": {"role": "assistant", "content": final_content}}],
+                        },
+                    ]
+
+                    def fake_post(url, payload, cfg):
+                        seen_payloads.append(json.loads(json.dumps(payload)))
+                        return responses[len(seen_payloads) - 1]
+
+                    cfg = OpenRouterConfig(
+                        api_key="test-key",
+                        model="deepseek/deepseek-v4-pro",
+                        service_tier=service_tier,
+                    )
+                    with patch.object(orch, "_post_json", side_effect=fake_post):
+                        out = run_scientist_decision(
+                            evidence, limits, cfg, tool_context=ctx, max_tool_turns=1, max_repair_turns=2
+                        )
+
+                    self.assertEqual(out["decision"]["decision_id"], "D000201")
+                    self.assertEqual(out["repair_count"], 1)
+                    self.assertEqual(len(seen_payloads), 3)
+                    # Turn 0 allows tools and never sets response_format.
+                    self.assertIn("tools", seen_payloads[0])
+                    self.assertNotIn("response_format", seen_payloads[0])
+                    # Turn 1 (post-tool final) & Turn 2 (repair) have no tools.
+                    for turn_idx in (1, 2):
+                        self.assertNotIn("tools", seen_payloads[turn_idx])
+                        if service_tier == "flex":
+                            self.assertEqual(seen_payloads[turn_idx].get("service_tier"), "flex")
+                            self.assertNotIn("response_format", seen_payloads[turn_idx])
+                        else:
+                            self.assertNotIn("service_tier", seen_payloads[turn_idx])
+                            self.assertEqual(
+                                seen_payloads[turn_idx].get("response_format"),
+                                {"type": "json_object"},
+                            )
+                    if service_tier == "flex":
+                        self.assertEqual(seen_payloads[0].get("service_tier"), "flex")
+                    # Verify tool result and repair messages are deterministically sort_keys serialized.
+                    tool_msg = seen_payloads[1]["messages"][-1]["content"]
+                    self.assertEqual(
+                        tool_msg,
+                        json.dumps(json.loads(tool_msg), sort_keys=True, separators=(",", ":")),
+                    )
+                    repair_msg = seen_payloads[2]["messages"][-1]["content"]
+                    self.assertEqual(
+                        repair_msg,
+                        json.dumps(json.loads(repair_msg), sort_keys=True, separators=(",", ":")),
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()
