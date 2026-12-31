@@ -30,8 +30,10 @@ ExecStart=/home/imaopt/research-v2/canaries/builder-runtime-20261028/venv/bin/py
   --mlflow-uri http://100.95.24.121:5000 \
   --openrouter-key-file /home/imaopt/.config/imaopt/openrouter.env \
   --planner-mode openrouter \
-  --model deepseek/deepseek-v4.1-flash \
+  --model deepseek/deepseek-v4-pro \
+  --service-tier flex \
   --reasoning-effort medium \
+  --planner-timeout-seconds 900 \
   --max-total-cost-usd 10.0 \
   --require-tailscale
 
