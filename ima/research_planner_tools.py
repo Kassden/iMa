@@ -17,6 +17,44 @@ from .research_diagnostics import (
     slice_champion_errors,
 )
 
+_NUMERIC_CATALOG_DTYPES = frozenset({
+    "float16", "float32", "float64",
+    "int8", "int16", "int32", "int64",
+    "uint8", "uint16", "uint32", "uint64",
+    "float", "int", "number",
+})
+_REGISTRY_CUTOFF_RULES = frozenset({
+    "occurrence_and_availability_before_cutoff",
+    "occurrence_and_availability_strictly_before_cutoff",
+    "pre_race_or_previous_race_registered_formula",
+    "available_at_strictly_before_race_cutoff",
+})
+
+
+def _catalog_entry_rejection_reason(
+    entry: Any,
+    *,
+    is_verified_registry_manifest: bool,
+) -> str | None:
+    if not isinstance(entry, dict):
+        return "invalid_metadata"
+    if is_verified_registry_manifest and "temporal_scope" not in entry:
+        if entry.get("cutoff_rule") not in _REGISTRY_CUTOFF_RULES:
+            return "ineligible"
+    if (
+        not entry.get("eligible", True)
+        or entry.get("target_tainted")
+        or entry.get("temporal_scope") in {"current_outcome", "future"}
+    ):
+        return "ineligible"
+    dtype = entry.get("dtype")
+    if dtype is not None:
+        if not isinstance(dtype, str) or dtype.strip().lower() not in _NUMERIC_CATALOG_DTYPES:
+            return "categorical"
+    if entry.get("nonmissing") == 0:
+        return "no_observations"
+    return None
+
 SCIENTIST_TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
         "type": "function",
@@ -214,17 +252,55 @@ class ScientistToolContext:
             "lineage": result.get("lineage"),
         }
 
-    def _load_predictor_catalog(self, dataset_ref: str | None = None) -> dict[str, Any] | None:
-        if dataset_ref and self.registry_root is not None:
+    def _load_manifest(self, dataset_ref: str | None = None) -> dict[str, Any] | None:
+        if dataset_ref:
+            if self.registry_root is None:
+                return None
             cand = self.registry_root / "datasets" / dataset_ref / "manifest.json"
             if cand.is_file():
-                return (json.loads(cand.read_text()).get("predictor_catalog") or {})
+                data = json.loads(cand.read_text())
+                return data if isinstance(data, dict) else None
+            return None
         if self.dataset_path is not None:
             resolved = self.dataset_path.resolve()
             for mf in (resolved.with_suffix(".manifest.json"), resolved.parent / "manifest.json"):
                 if mf.is_file():
-                    return (json.loads(mf.read_text()).get("predictor_catalog") or {})
+                    data = json.loads(mf.read_text())
+                    return data if isinstance(data, dict) else None
         return None
+
+    @staticmethod
+    def _extract_catalog(manifest: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not isinstance(manifest, dict):
+            return None
+        for key in ("predictor_catalog", "eligible_predictors", "feature_catalog"):
+            if key in manifest:
+                raw = manifest[key]
+                if isinstance(raw, list):
+                    return {
+                        row["name"]: row
+                        for row in raw
+                        if isinstance(row, dict) and isinstance(row.get("name"), str)
+                    }
+                if isinstance(raw, dict):
+                    return raw
+                return None
+        return None
+
+    @staticmethod
+    def _is_registry_manifest(manifest: dict[str, Any] | None) -> bool:
+        if not isinstance(manifest, dict) or "feature_catalog" not in manifest:
+            return False
+        if any(manifest.get(key) for key in ("dataset_hash", "dataset_sha256")):
+            return True
+        files = manifest.get("files")
+        return isinstance(files, dict) and any(bool(v) for v in files.values())
+
+    def _load_predictor_catalog(self, dataset_ref: str | None = None) -> dict[str, Any] | None:
+        manifest = self._load_manifest(dataset_ref)
+        if manifest is None:
+            return None
+        return self._extract_catalog(manifest) or {}
 
     def inspect_feature_coverage(self, *, columns: list[str]) -> dict[str, Any]:
         feats = self._load_features()
@@ -331,8 +407,24 @@ class ScientistToolContext:
         if max_new is not None and len(parsed.programs) > max_new:
             errors.append({"path": ["programs"], "message": f"Exceeds max_new_programs={max_new}"})
         from .feature_sets import FEATURE_SCHEMAS, drop_feature_families
+        from .research_targets import target_contract, validate_no_forbidden_label_features
+        all_schema_numeric = set().union(*(s.numeric for s in FEATURE_SCHEMAS.values()))
+        all_schema_categorical = set().union(*(s.categorical for s in FEATURE_SCHEMAS.values()))
         feature_profile = self.evidence_bundle.get("feature_profile") or {}
         unavail_by_window = feature_profile.get("unavailable_transform_columns_by_window")
+        base_frame_loaded = False
+        base_frame_cache: pd.DataFrame | None = None
+
+        def _get_base_frame() -> pd.DataFrame | None:
+            nonlocal base_frame_loaded, base_frame_cache
+            if not base_frame_loaded:
+                base_frame_loaded = True
+                try:
+                    base_frame_cache = self._load_features()
+                except Exception:
+                    base_frame_cache = None
+            return base_frame_cache
+
         for idx, prog in enumerate(parsed.programs):
             recipe = prog.recipe
             if recipe.schema_version == 3 and recipe.model.kind == "catboost_classifier":
@@ -354,6 +446,7 @@ class ScientistToolContext:
                         "(with both 'dataset_build' and 'feature_creation' in changed_axes)"
                     ),
                 })
+            ds_manifest_data: dict[str, Any] | None = None
             ds_cat: dict[str, Any] | None = None
             dataset_ref_missing = False
             if recipe.dataset_ref and self.registry_root is not None:
@@ -365,66 +458,168 @@ class ScientistToolContext:
                         "message": f"Unknown dataset_ref={recipe.dataset_ref!r}; call list_feature_datasets for verified dataset_ids",
                     })
                 else:
-                    ds_cat = json.loads(ds_manifest.read_text()).get("predictor_catalog") or {}
-            pred_cat = ds_cat if ds_cat is not None else (
-                None if dataset_ref_missing else self._load_predictor_catalog(recipe.dataset_ref)
+                    loaded = json.loads(ds_manifest.read_text())
+                    if isinstance(loaded, dict):
+                        ds_manifest_data = loaded
+                        ds_cat = self._extract_catalog(loaded) or {}
+            active_manifest = ds_manifest_data if ds_cat is not None else (
+                None if dataset_ref_missing else self._load_manifest(None)
             )
+            pred_cat = ds_cat if ds_cat is not None else (
+                None if dataset_ref_missing else self._extract_catalog(active_manifest)
+            )
+            is_verified_registry_manifest = (
+                not dataset_ref_missing and self._is_registry_manifest(active_manifest)
+            )
+            is_registry_catalog = ds_cat is not None or is_verified_registry_manifest
+            eligible_categorical = set(
+                (active_manifest.get("eligible_categorical_predictors") or ())
+                if isinstance(active_manifest, dict)
+                else ()
+            )
+            dataset_scope = (
+                f"for dataset_ref '{recipe.dataset_ref}'"
+                if recipe.dataset_ref
+                else "for the selected dataset"
+            )
+            contract = target_contract(recipe.target.kind, dict(recipe.target.parameters))
             invalid_extra: set[str] = set()
+            extra_rejection_reasons: dict[str, str] = {}
             if recipe.extra_numeric_features and not dataset_ref_missing:
-                if ds_cat is not None:
-                    missing_extra = [c for c in recipe.extra_numeric_features if c not in ds_cat]
-                    if missing_extra:
-                        invalid_extra.update(missing_extra)
-                        errors.append({
-                            "path": ["programs", idx, "recipe", "extra_numeric_features"],
-                            "message": f"Columns {missing_extra} not found in dataset_ref={recipe.dataset_ref!r}",
-                        })
-                    ineligible_extra = [
-                        c for c in recipe.extra_numeric_features
-                        if c in ds_cat and isinstance(ds_cat[c], dict) and (
-                            not ds_cat[c].get("eligible", True)
-                            or ds_cat[c].get("target_tainted")
-                            or ds_cat[c].get("temporal_scope") in {"current_outcome", "future"}
+                base_frame = _get_base_frame() if recipe.dataset_ref is None else None
+                missing_extra: list[str] = []
+                categorical_extra: list[str] = []
+                ineligible_extra: list[str] = []
+                no_obs_extra: list[str] = []
+                absent_in_frame_extra: list[str] = []
+                for col in recipe.extra_numeric_features:
+                    try:
+                        validate_no_forbidden_label_features(contract, [col])
+                    except ValueError:
+                        ineligible_extra.append(col)
+                        extra_rejection_reasons[col] = "ineligible"
+                        continue
+                    if col in all_schema_categorical or col in eligible_categorical:
+                        categorical_extra.append(col)
+                        extra_rejection_reasons[col] = "categorical"
+                        continue
+                    if is_registry_catalog:
+                        if pred_cat is None or col not in pred_cat:
+                            missing_extra.append(col)
+                            extra_rejection_reasons[col] = "missing"
+                            continue
+                        reason = _catalog_entry_rejection_reason(
+                            pred_cat[col],
+                            is_verified_registry_manifest=is_verified_registry_manifest,
                         )
-                    ]
-                    if ineligible_extra:
-                        invalid_extra.update(ineligible_extra)
-                        errors.append({
-                            "path": ["programs", idx, "recipe", "extra_numeric_features"],
-                            "message": f"Columns {ineligible_extra} are ineligible or target-tainted in dataset_ref={recipe.dataset_ref!r}",
-                        })
-                elif pred_cat is not None:
-                    base_allowed = set().union(*(s.features for s in FEATURE_SCHEMAS.values()))
-                    missing_extra = [
-                        c for c in recipe.extra_numeric_features
-                        if c not in pred_cat and c not in base_allowed
-                    ]
-                    if missing_extra:
-                        invalid_extra.update(missing_extra)
-                        errors.append({
-                            "path": ["programs", idx, "recipe", "extra_numeric_features"],
-                            "message": f"Columns {missing_extra} not found in the dataset predictor catalog",
-                        })
-                    ineligible_extra = [
-                        c for c in recipe.extra_numeric_features
-                        if c in pred_cat and isinstance(pred_cat[c], dict) and (
-                            not pred_cat[c].get("eligible", True)
-                            or pred_cat[c].get("target_tainted")
-                            or pred_cat[c].get("temporal_scope") in {"current_outcome", "future"}
+                        if reason == "categorical":
+                            categorical_extra.append(col)
+                            extra_rejection_reasons[col] = "categorical"
+                            continue
+                        if reason == "no_observations":
+                            no_obs_extra.append(col)
+                            extra_rejection_reasons[col] = "no_observations"
+                            continue
+                        if reason is not None:
+                            ineligible_extra.append(col)
+                            extra_rejection_reasons[col] = "ineligible"
+                            continue
+                    elif pred_cat is not None:
+                        if col in pred_cat:
+                            reason = _catalog_entry_rejection_reason(
+                                pred_cat[col],
+                                is_verified_registry_manifest=False,
+                            )
+                            if reason == "categorical":
+                                categorical_extra.append(col)
+                                extra_rejection_reasons[col] = "categorical"
+                                continue
+                            if reason == "no_observations":
+                                no_obs_extra.append(col)
+                                extra_rejection_reasons[col] = "no_observations"
+                                continue
+                            if reason is not None:
+                                ineligible_extra.append(col)
+                                extra_rejection_reasons[col] = "ineligible"
+                                continue
+                        elif col not in all_schema_numeric:
+                            missing_extra.append(col)
+                            extra_rejection_reasons[col] = "missing"
+                            continue
+                    else:
+                        if col not in all_schema_numeric:
+                            missing_extra.append(col)
+                            extra_rejection_reasons[col] = "missing"
+                            continue
+                    if base_frame is not None:
+                        if col not in base_frame.columns:
+                            absent_in_frame_extra.append(col)
+                            extra_rejection_reasons[col] = "absent_in_frame"
+                            continue
+                        series = base_frame[col]
+                        if (
+                            not pd.api.types.is_numeric_dtype(series)
+                            or pd.api.types.is_bool_dtype(series)
+                        ):
+                            categorical_extra.append(col)
+                            extra_rejection_reasons[col] = "categorical"
+                            continue
+                        if not pd.to_numeric(series, errors="coerce").notna().any():
+                            no_obs_extra.append(col)
+                            extra_rejection_reasons[col] = "no_observations"
+                            continue
+                if missing_extra:
+                    invalid_extra.update(missing_extra)
+                    catalog_label = (
+                        f"verified predictor_catalog ({dataset_scope})"
+                        if is_registry_catalog
+                        else (
+                            f"predictor_catalog or base numeric schemas ({dataset_scope})"
+                            if pred_cat is not None
+                            else "any numeric feature schema (no dataset predictor_catalog loaded)"
                         )
-                    ]
-                    if ineligible_extra:
-                        invalid_extra.update(ineligible_extra)
-                        errors.append({
-                            "path": ["programs", idx, "recipe", "extra_numeric_features"],
-                            "message": f"Columns {ineligible_extra} are ineligible or target-tainted in the dataset predictor catalog",
-                        })
+                    )
+                    errors.append({
+                        "path": ["programs", idx, "recipe", "extra_numeric_features"],
+                        "message": f"Columns {missing_extra} not found in {catalog_label}",
+                    })
+                if categorical_extra:
+                    invalid_extra.update(categorical_extra)
+                    errors.append({
+                        "path": ["programs", idx, "recipe", "extra_numeric_features"],
+                        "message": (
+                            f"Columns {categorical_extra} are categorical or non-numeric ({dataset_scope}) "
+                            f"and cannot be used in extra_numeric_features"
+                        ),
+                    })
+                if ineligible_extra:
+                    invalid_extra.update(ineligible_extra)
+                    errors.append({
+                        "path": ["programs", idx, "recipe", "extra_numeric_features"],
+                        "message": f"Columns {ineligible_extra} are ineligible or target-tainted ({dataset_scope})",
+                    })
+                if no_obs_extra:
+                    invalid_extra.update(no_obs_extra)
+                    errors.append({
+                        "path": ["programs", idx, "recipe", "extra_numeric_features"],
+                        "message": (
+                            f"Columns {no_obs_extra} have no non-missing numeric observations ({dataset_scope}) "
+                            f"and cannot be used in extra_numeric_features"
+                        ),
+                    })
+                if absent_in_frame_extra:
+                    invalid_extra.update(absent_in_frame_extra)
+                    errors.append({
+                        "path": ["programs", idx, "recipe", "extra_numeric_features"],
+                        "message": f"Columns {absent_in_frame_extra} are absent from the dataset ({dataset_scope})",
+                    })
+            valid_extras = set(recipe.extra_numeric_features or ()) - invalid_extra
             defined_names: set[str] = set()
             defined_feature_ids: set[str] = set()
             if recipe.feature_definitions:
                 schema_obj = FEATURE_SCHEMAS.get(recipe.feature_schema)
                 available = set(schema_obj.numeric) if schema_obj is not None else set()
-                available.update(recipe.extra_numeric_features or ())
+                available.update(valid_extras)
                 eligible_meta = None
                 if pred_cat is not None:
                     from .feature_lifecycle import _numeric_metadata
@@ -474,26 +669,49 @@ class ScientistToolContext:
                         defined_names.add(name)
             base_schema = FEATURE_SCHEMAS[recipe.feature_schema]
             effective_schema = drop_feature_families(base_schema, recipe.drop_feature_families)
-            valid_extras = set(recipe.extra_numeric_features or ()) - invalid_extra
             effective_numeric = set(effective_schema.numeric) | valid_extras
             dropped_numeric = set(base_schema.numeric) - set(effective_schema.numeric)
             if isinstance(unavail_by_window, dict) and recipe.train_window in unavail_by_window:
                 unavailable_cols = set(unavail_by_window[recipe.train_window] or ())
             else:
                 unavailable_cols = set(feature_profile.get("unavailable_transform_columns") or ())
+
+            def _describe_catalog_column_status(col: str) -> str | None:
+                """Return 'eligible_numeric', or a specific rejection reason, or None if not in pred_cat."""
+                if col in extra_rejection_reasons:
+                    return extra_rejection_reasons[col]
+                if not isinstance(pred_cat, dict) or col not in pred_cat:
+                    return None
+                try:
+                    validate_no_forbidden_label_features(contract, [col])
+                except ValueError:
+                    return "ineligible"
+                if col in all_schema_categorical or col in eligible_categorical:
+                    return "categorical"
+                reason = _catalog_entry_rejection_reason(
+                    pred_cat[col],
+                    is_verified_registry_manifest=is_verified_registry_manifest,
+                )
+                if reason is not None:
+                    return reason
+                if recipe.dataset_ref is None:
+                    frame = _get_base_frame()
+                    if frame is not None:
+                        if col not in frame.columns:
+                            return "absent_in_frame"
+                        series = frame[col]
+                        if not pd.api.types.is_numeric_dtype(series) or pd.api.types.is_bool_dtype(series):
+                            return "categorical"
+                        if not pd.to_numeric(series, errors="coerce").notna().any():
+                            return "no_observations"
+                return "eligible_numeric"
+
             for t_idx, transform in enumerate(recipe.transforms):
                 for column in transform.parameters.get("columns", ()):
                     if recipe.feature_discovery and re.fullmatch(r"dfs_[a-f0-9]{24}", column):
                         continue
                     if column not in effective_numeric:
-                        cat_entry = pred_cat.get(column) if isinstance(pred_cat, dict) else None
-                        is_ready_dfs = (
-                            cat_entry is not None
-                            and (
-                                (isinstance(cat_entry, dict) and cat_entry.get("source_family") == "validated_formula")
-                                or bool(re.fullmatch(r"dfs_[a-f0-9]{24}", column))
-                            )
-                        )
+                        cat_status = _describe_catalog_column_status(column)
                         if column in defined_names or column in defined_feature_ids:
                             msg = (
                                 f"{column} is defined in recipe.feature_definitions, not in the effective numeric "
@@ -502,25 +720,32 @@ class ScientistToolContext:
                                 f"(then declare it in recipe.extra_numeric_features), or use columns already in "
                                 f"the effective numeric schema."
                             )
-                        elif column in effective_schema.categorical:
+                        elif column in effective_schema.categorical or column in all_schema_categorical or cat_status == "categorical":
                             msg = (
-                                f"{column} is a categorical column in feature_schema={recipe.feature_schema!r}, "
+                                f"{column} is a categorical or non-numeric column ({dataset_scope}), "
                                 f"not in the effective numeric feature schema for recipe.transforms."
                             )
-                        elif is_ready_dfs:
-                            source_desc = f"dataset_ref={recipe.dataset_ref!r}" if recipe.dataset_ref else "the current dataset"
+                        elif cat_status == "eligible_numeric":
                             msg = (
-                                f"{column} is not in the effective numeric feature schema for this recipe; "
-                                f"it exists in {source_desc}, so declare it in "
-                                f"recipe.extra_numeric_features first, or use columns already in the effective "
-                                f"numeric schema."
+                                f"{column} is in the dataset's predictor_catalog ({dataset_scope}) "
+                                f"but not in the effective numeric schema; add '{column}' to "
+                                f"recipe.extra_numeric_features to use it in recipe.transforms "
+                                f"(or use a column already in the base numeric schema)."
                             )
-                        elif cat_entry is not None:
+                        elif cat_status in {"ineligible", "invalid_metadata"}:
                             msg = (
-                                f"{column} is a raw catalog predictor, not in the effective numeric feature schema "
-                                f"for this dataset_ref; either build it first via a feature_definitions proposal "
-                                f"(dataset_build/feature_creation) and wait for its ready dataset_id, or use "
-                                f"columns from the effective numeric schema."
+                                f"{column} is ineligible, target-tainted, or non-pre-race in the "
+                                f"predictor_catalog ({dataset_scope}) and cannot be used in recipe.transforms."
+                            )
+                        elif cat_status == "no_observations":
+                            msg = (
+                                f"{column} has no non-missing numeric observations ({dataset_scope}) "
+                                f"and cannot be used in recipe.transforms."
+                            )
+                        elif cat_status == "absent_in_frame":
+                            msg = (
+                                f"{column} is absent from the dataset ({dataset_scope}) "
+                                f"and cannot be used in recipe.transforms."
                             )
                         elif column in dropped_numeric:
                             msg = (
@@ -530,9 +755,9 @@ class ScientistToolContext:
                         else:
                             msg = (
                                 f"{column} is not in the effective numeric feature schema for "
-                                f"feature_schema={recipe.feature_schema!r} (base numeric schema minus "
-                                f"drop_feature_families plus valid recipe.extra_numeric_features); either build "
-                                f"it first via a feature_definitions proposal (dataset_build/feature_creation) "
+                                f"feature_schema={recipe.feature_schema!r} ({dataset_scope}; base numeric schema "
+                                f"minus drop_feature_families plus valid recipe.extra_numeric_features); either "
+                                f"build it first via a feature_definitions proposal (dataset_build/feature_creation) "
                                 f"and wait for its ready dataset_id, or use columns from the effective numeric schema."
                             )
                         errors.append({
@@ -558,18 +783,34 @@ class ScientistToolContext:
                         continue
                     for column in view_cols:
                         if column not in effective_all:
-                            cat_entry = pred_cat.get(column) if isinstance(pred_cat, dict) else None
-                            if cat_entry is not None:
+                            cat_status = _describe_catalog_column_status(column)
+                            if cat_status == "eligible_numeric":
                                 msg = (
-                                    f"{column} is a raw catalog predictor, not in the effective feature schema "
-                                    f"for this dataset_ref; either build it first via a feature_definitions proposal "
-                                    f"(dataset_build/feature_creation) and wait for its ready dataset_id, or use "
-                                    f"columns from the effective schema."
+                                    f"{column} is in the dataset's predictor_catalog ({dataset_scope}) "
+                                    f"but not in the effective feature schema for feature_view node "
+                                    f"{node.get('node_id')!r}; add '{column}' to recipe.extra_numeric_features "
+                                    f"(or use columns already in the base schema)."
+                                )
+                            elif cat_status in {"ineligible", "invalid_metadata"}:
+                                msg = (
+                                    f"{column} is ineligible, target-tainted, or non-pre-race in the "
+                                    f"predictor_catalog ({dataset_scope}) and cannot be used in feature_view node "
+                                    f"{node.get('node_id')!r}."
+                                )
+                            elif cat_status == "categorical":
+                                msg = (
+                                    f"{column} is categorical or non-numeric ({dataset_scope}) and not in the "
+                                    f"effective feature schema for feature_view node {node.get('node_id')!r}."
+                                )
+                            elif cat_status == "no_observations":
+                                msg = (
+                                    f"{column} has no non-missing numeric observations ({dataset_scope}) "
+                                    f"for feature_view node {node.get('node_id')!r}."
                                 )
                             else:
                                 msg = (
-                                    f"{column} is not in the effective feature schema for feature_view node "
-                                    f"{node.get('node_id')!r}."
+                                    f"{column} is not in the effective feature schema ({dataset_scope}) "
+                                    f"for feature_view node {node.get('node_id')!r}."
                                 )
                             errors.append({
                                 "path": ["programs", idx, "recipe", "pipeline_graph", "nodes", n_idx, "parameters", "features"],

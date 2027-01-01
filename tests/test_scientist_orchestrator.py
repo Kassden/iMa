@@ -533,7 +533,8 @@ class ScientistOrchestratorTest(unittest.TestCase):
             self.assertIn("do NOT re-call get_belief_ledger", sys_prompt)
             self.assertIn("do NOT re-call list_feature_datasets", sys_prompt)
             self.assertIn("past_race_speed_mean_5_mps", sys_prompt)
-            self.assertIn("pipeline.numeric_features", sys_prompt)
+            self.assertIn("recipe.extra_numeric_features", sys_prompt)
+            self.assertNotIn("pipeline.numeric_features", sys_prompt)
             self.assertIn("operator_directive", sys_prompt)
 
     def test_load_operator_directive_edge_cases(self) -> None:
@@ -893,12 +894,21 @@ class ScientistOrchestratorTest(unittest.TestCase):
             self.assertFalse(res_d157["valid"])
             self.assertTrue(
                 any(
-                    "past_race_speed_mean_5_mps is a raw catalog predictor, not in the effective numeric feature schema" in e["message"]
-                    and "feature_definitions" in e["message"]
+                    "past_race_speed_mean_5_mps is in the dataset's predictor_catalog" in e["message"]
+                    and f"for dataset_ref '{ds_id}'" in e["message"]
+                    and "add 'past_race_speed_mean_5_mps' to recipe.extra_numeric_features" in e["message"]
                     for e in res_d157["errors"]
                 ),
                 res_d157,
             )
+
+            # 1b. Declaring eligible catalog numeric predictor past_race_speed_mean_5_mps in extra_numeric_features PASSES
+            d157_fixed = make_draft(
+                [{"kind": "race_relative_center", "parameters": {"columns": ["past_race_speed_mean_5_mps"]}}],
+                extra_numeric=[ready_dfs_col, "past_race_speed_mean_5_mps"],
+            )
+            res_d157_fixed = ctx.validate_proposal_draft(decision=d157_fixed)
+            self.assertTrue(res_d157_fixed["valid"], res_d157_fixed)
 
             # 2. numeric_interaction referencing a raw catalog predictor is also rejected
             d_inter = make_draft(
@@ -1019,6 +1029,210 @@ class ScientistOrchestratorTest(unittest.TestCase):
             self.assertIn("recipe.transforms", sys_prompt)
             self.assertIn("race_relative_center", sys_prompt)
             self.assertIn("effective numeric schema", sys_prompt)
+            self.assertIn("recipe.extra_numeric_features", sys_prompt)
+            self.assertIn("predictor_catalog", sys_prompt)
+            self.assertIn("past_race_speed_mean_5_mps", sys_prompt)
+            # Must not reference nonexistent PipelineRecipe field `numeric_features`
+            self.assertIsNone(re.search(r"(?<!extra_)\bnumeric_features\b", sys_prompt))
+
+    def test_validate_proposal_draft_extra_numeric_schema_parity(self) -> None:
+        """Regression tests for full parity with _v6_feature_frame() and DatasetFeatureProfile.admission_error()."""
+        import pandas as pd
+
+        def make_base_draft(
+            *,
+            extra_numeric: list[str] | None = None,
+            transforms: list[dict] | None = None,
+            pipeline_graph: dict | None = None,
+        ) -> dict:
+            draft = _valid_decision("D000401", "EV-401")
+            prog = draft["programs"][0]
+            prog["changed_axes"] = ["feature_creation", "transform"]
+            prog["recipe"] = {
+                "schema_version": 3,
+                "feature_schema": "notebook-rich-v2",
+                "dataset_ref": None,
+                "extra_numeric_features": extra_numeric,
+                "transforms": transforms or [],
+                "pipeline_graph": pipeline_graph,
+                "model": {"kind": "boosted", "parameters": {"max_iter": 20}},
+                "blend": {"kind": "none"},
+            }
+            return draft
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            camp = root / "campaign"
+            camp.mkdir()
+            evidence = {"decision_id": "D000401", "evidence_id": "EV-401"}
+            limits = {"trial_ceiling": 10, "max_new_programs": 4}
+
+            # 1. dataset_ref=None and pred_cat=None (no manifest): bogus extra_numeric_features must be rejected
+            ctx_no_manifest = ScientistToolContext(camp, evidence_bundle=evidence, limits=limits)
+            res_bogus = ctx_no_manifest.validate_proposal_draft(
+                decision=make_base_draft(
+                    extra_numeric=["totally_bogus_nonexistent_col"],
+                    transforms=[{"kind": "race_relative_center", "parameters": {"columns": ["totally_bogus_nonexistent_col"]}}],
+                )
+            )
+            self.assertFalse(res_bogus["valid"], res_bogus)
+            self.assertTrue(
+                any("totally_bogus_nonexistent_col" in e["message"] and e["path"][-1] == "extra_numeric_features"
+                    for e in res_bogus["errors"]),
+                res_bogus,
+            )
+
+            # 2. dataset_ref=None with categorical column venue in extra_numeric_features + race_relative_center -> rejected
+            res_cat_no_mf = ctx_no_manifest.validate_proposal_draft(
+                decision=make_base_draft(
+                    extra_numeric=["venue"],
+                    transforms=[{"kind": "race_relative_center", "parameters": {"columns": ["venue"]}}],
+                )
+            )
+            self.assertFalse(res_cat_no_mf["valid"], res_cat_no_mf)
+            self.assertTrue(
+                any("venue" in e["message"] and "categorical" in e["message"] and e["path"][-1] == "extra_numeric_features"
+                    for e in res_cat_no_mf["errors"]),
+                res_cat_no_mf,
+            )
+
+            # 3. Verified registry base manifest excluding legacy horse_rating -> horse_rating must be rejected
+            ds_dir = root / "base_ds"
+            ds_dir.mkdir()
+            ds_path = ds_dir / "features.parquet"
+            base_df = pd.DataFrame({
+                "race_id": ["R1", "R1"],
+                "prior_win_rate": [0.2, 0.3],
+                "past_race_speed_mean_5_mps": [16.4, 16.7],
+                "venue": ["ST", "ST"],
+                "zero_obs_col": [float("nan"), float("nan")],
+                "str_catalog_col": ["A", "B"],
+            })
+            base_df.to_parquet(ds_path, index=False)
+            (ds_dir / "manifest.json").write_text(json.dumps({
+                "dataset_sha256": "a" * 64,
+                "files": {"features.parquet": "a" * 64},
+                "feature_catalog": {
+                    "prior_win_rate": {"family": "registered_rich_history"},
+                    "past_race_speed_mean_5_mps": {"family": "speed_history"},
+                },
+                "eligible_categorical_predictors": ["venue"],
+                "predictor_catalog": {
+                    "prior_win_rate": {
+                        "eligible": True, "unit": "1", "dtype": "float64",
+                        "temporal_scope": "pre_race", "target_tainted": False, "nonmissing": 2,
+                    },
+                    "past_race_speed_mean_5_mps": {
+                        "eligible": True, "unit": "m/s", "dtype": "float64",
+                        "temporal_scope": "pre_race", "target_tainted": False, "nonmissing": 2,
+                    },
+                    "zero_obs_col": {
+                        "eligible": True, "unit": "1", "dtype": "float64",
+                        "temporal_scope": "pre_race", "target_tainted": False, "nonmissing": 0,
+                    },
+                    "str_catalog_col": {
+                        "eligible": True, "unit": "1", "dtype": "string",
+                        "temporal_scope": "pre_race", "target_tainted": False, "nonmissing": 2,
+                    },
+                    "absent_from_frame_col": {
+                        "eligible": True, "unit": "1", "dtype": "float64",
+                        "temporal_scope": "pre_race", "target_tainted": False, "nonmissing": 2,
+                    },
+                },
+            }))
+
+            ctx_reg_base = ScientistToolContext(
+                camp, dataset_path=ds_path, evidence_bundle=evidence, limits=limits,
+            )
+
+            # 3a. Legacy horse_rating excluded by DatasetRegistry manifest must be rejected (no base_allowed fallback)
+            res_rating = ctx_reg_base.validate_proposal_draft(
+                decision=make_base_draft(extra_numeric=["horse_rating"])
+            )
+            self.assertFalse(res_rating["valid"], res_rating)
+            self.assertTrue(
+                any("horse_rating" in e["message"] and "for the selected dataset" in e["message"]
+                    for e in res_rating["errors"]),
+                res_rating,
+            )
+
+            # 3b. Categorical / string dtype / nonmissing==0 / absent-in-frame catalog columns rejected in extra_numeric_features
+            for bad_col in ("venue", "str_catalog_col", "zero_obs_col", "absent_from_frame_col"):
+                with self.subTest(bad_col=bad_col):
+                    res_bad = ctx_reg_base.validate_proposal_draft(
+                        decision=make_base_draft(extra_numeric=[bad_col])
+                    )
+                    self.assertFalse(res_bad["valid"], res_bad)
+                    self.assertTrue(
+                        any(bad_col in e["message"] and e["path"][-1] == "extra_numeric_features"
+                            for e in res_bad["errors"]),
+                        res_bad,
+                    )
+
+            # 4a. Eligible catalog numeric predictor omitted from extra_numeric_features -> rejected with actionable hint
+            res_missing_extra = ctx_reg_base.validate_proposal_draft(
+                decision=make_base_draft(
+                    extra_numeric=[],
+                    transforms=[{"kind": "race_relative_center", "parameters": {"columns": ["past_race_speed_mean_5_mps"]}}],
+                )
+            )
+            self.assertFalse(res_missing_extra["valid"], res_missing_extra)
+            self.assertTrue(
+                any(
+                    "past_race_speed_mean_5_mps is in the dataset's predictor_catalog" in e["message"]
+                    and "for the selected dataset" in e["message"]
+                    and "for this dataset_ref" not in e["message"]
+                    and "add 'past_race_speed_mean_5_mps' to recipe.extra_numeric_features" in e["message"]
+                    for e in res_missing_extra["errors"]
+                ),
+                res_missing_extra,
+            )
+
+            # 4b. Eligible catalog numeric predictor declared in extra_numeric_features -> accepted!
+            res_declared_extra = ctx_reg_base.validate_proposal_draft(
+                decision=make_base_draft(
+                    extra_numeric=["past_race_speed_mean_5_mps"],
+                    transforms=[{"kind": "race_relative_center", "parameters": {"columns": ["past_race_speed_mean_5_mps"]}}],
+                )
+            )
+            self.assertTrue(res_declared_extra["valid"], res_declared_extra)
+
+            # 4c. pipeline_graph feature_view wording with dataset_ref=None uses 'for the selected dataset'
+            res_graph = ctx_reg_base.validate_proposal_draft(
+                decision=make_base_draft(
+                    extra_numeric=[],
+                    pipeline_graph={
+                        "graph_id": "test-view-graph",
+                        "output_node_id": "m1",
+                        "primary_node_id": "m1",
+                        "nodes": [
+                            {
+                                "node_id": "v1",
+                                "kind": "feature_view",
+                                "parameters": {"features": ["past_race_speed_mean_5_mps"]},
+                                "output": {"kind": "feature_frame", "target": "features", "unit": "features"},
+                            },
+                            {
+                                "node_id": "m1",
+                                "kind": "estimator",
+                                "inputs": ["v1"],
+                                "parameters": {"model_kind": "boosted"},
+                            },
+                        ],
+                    },
+                )
+            )
+            self.assertFalse(res_graph["valid"], res_graph)
+            self.assertTrue(
+                any(
+                    "past_race_speed_mean_5_mps" in e["message"]
+                    and "for the selected dataset" in e["message"]
+                    and "for this dataset_ref" not in e["message"]
+                    and "extra_numeric_features" in e["message"]
+                    for e in res_graph["errors"]
+                ),
+                res_graph,
+            )
 
 
 if __name__ == "__main__":
