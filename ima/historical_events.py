@@ -14,7 +14,93 @@ from pydantic import BaseModel, ConfigDict, Field
 HORSE_ID = re.compile(r"HK_\d{4}_[A-Z]\d{3,4}", re.I)
 FAMILY_WINDOWS = {"trackwork": (7, 14, 30, 90), "barrier_trials": (90, 180, 365),
                   "veterinary": (30, 90, 365), "veterinary_clearance": (30, 90, 365),
-                  "movements": (30, 90, 365), "incidents": (30, 90, 365)}
+                  "movements": (30, 90, 365), "incidents": (30, 90, 365),
+                  "sectionals": (30, 90, 365)}
+
+STEWARD_EXCUSED_TROUBLE_RE = re.compile(
+    r"\b(?:held up|blocked|checked|hampered|crowded|steadied|bumped|"
+    r"raced (?:very )?wide|without cover|unable to obtain clear running|"
+    r"not able to obtain clear running|failed to obtain clear running|"
+    r"could not be ridden out|disappointed for (?:a )?run|inconvenienced|"
+    r"rac(?:ed|ing) tight|tight run|squeezed|buffeted)\b",
+    re.IGNORECASE,
+)
+STEWARD_SLOW_BEGIN_RE = re.compile(
+    r"\b(?:slow to begin|began awkwardly|jumped awkwardly|missed the start|"
+    r"slowly away|reared at the start|stumbled at the start|bounded in the air)\b",
+    re.IGNORECASE,
+)
+STEWARD_VET_DISTRESS_RE = re.compile(
+    r"\b(?:bled|bleeder|lame|lameness|irregular heart|heart rhythm|"
+    r"substantial (?:amount of )?blood|blood in (?:the )?(?:horse'?s )?trachea|"
+    r"mucus in (?:the )?(?:horse'?s )?trachea|trachea|"
+    r"unacceptable performance|epistaxis)\b",
+    re.IGNORECASE,
+)
+_STEWARD_NO_BLOOD_TRACHEA_RE = re.compile(
+    r"\bno\s+(?:substantial\s+)?(?:amount\s+of\s+)?(?:blood|mucus)\b[^.;]{0,40}\btrachea\b",
+    re.IGNORECASE,
+)
+
+
+def classify_steward_incident(text: Any) -> dict[str, bool]:
+    """Classify an HKJC steward report string into structured racing tags."""
+    if not isinstance(text, str) or not text.strip():
+        return {"excused_trouble": False, "slow_begin": False, "vet_distress": False}
+    excused_trouble = bool(STEWARD_EXCUSED_TROUBLE_RE.search(text))
+    slow_begin = bool(STEWARD_SLOW_BEGIN_RE.search(text))
+    cleaned_vet = _STEWARD_NO_BLOOD_TRACHEA_RE.sub("", text)
+    vet_distress = bool(STEWARD_VET_DISTRESS_RE.search(cleaned_vet))
+    return {
+        "excused_trouble": excused_trouble,
+        "slow_begin": slow_begin,
+        "vet_distress": vet_distress,
+    }
+
+
+def _parse_sectional_splits(typed_values: dict[str, Any]) -> tuple[float, float] | None:
+    """Extract (final_split_seconds, closing_ratio) from an HKJC sectionals event.
+
+    closing_ratio = mean(prior_400m_splits) / final_split_seconds so values > 1.0
+    indicate a stronger closing kick relative to earlier 400m sections.
+    """
+    splits = typed_values.get("splits")
+    if not isinstance(splits, list) or not splits:
+        return None
+    parsed: list[tuple[int, float]] = []
+    for idx, item in enumerate(splits):
+        if not isinstance(item, dict):
+            continue
+        raw_sec = item.get("seconds")
+        if raw_sec is None:
+            raw_sec = item.get("section_time")
+        try:
+            sec = float(raw_sec)
+        except (TypeError, ValueError):
+            continue
+        if not np.isfinite(sec) or sec <= 0.0:
+            continue
+        raw_num = item.get("section", item.get("section_index", idx + 1))
+        try:
+            sec_num = int(raw_num)
+        except (TypeError, ValueError):
+            sec_num = idx + 1
+        parsed.append((sec_num, sec))
+    if not parsed:
+        return None
+    parsed.sort(key=lambda pair: pair[0])
+    times = [sec for _, sec in parsed]
+    final_split = times[-1]
+    if len(times) >= 3 and times[0] < 18.0:
+        # HKJC 1000m/1400m/1650m/1800m/2200m races start with a shorter opening section (<18s).
+        early_splits = times[1:-1]
+    elif len(times) >= 2:
+        early_splits = times[:-1]
+    else:
+        return (final_split, np.nan)
+    early_mean = float(np.mean(early_splits))
+    closing_ratio = early_mean / final_split if final_split > 0.0 else np.nan
+    return (final_split, closing_ratio)
 
 
 class HistoricalEvent(BaseModel):
@@ -255,7 +341,14 @@ def build_event_features(runners, events, coverage=(), *, policy="strict", retro
         names.extend([f"{family}_available", f"{family}_usable_observations", f"days_since_{family}", f"{family}_last_distance_metres"])
         for window in windows:
             names.extend([f"{family}_{window}d", f"{family}_{window}d_coverage", f"{family}_{window}d_observed_count"])
-    names += ["veterinary_condition_open", "movement_completed_stay_days", "movement_known_stay_days", "movement_days_since_hk_return", "last_trial_placing"]
+    names += [
+        "veterinary_condition_open", "movement_completed_stay_days", "movement_known_stay_days",
+        "movement_days_since_hk_return", "last_trial_placing",
+        "sectional_final_split_seconds_last", "sectional_final_split_seconds_mean_3",
+        "sectional_closing_ratio_last", "sectional_closing_ratio_mean_3",
+        "steward_excused_trouble_last_30d", "steward_excused_trouble_last_90d",
+        "steward_slow_begin_90d", "steward_vet_distress_365d",
+    ]
     output = np.full((len(runners), len(names)), np.nan)
     positions = {name: i for i, name in enumerate(names)}
     cutoffs = runner_cutoffs(runners)
@@ -318,4 +411,55 @@ def build_event_features(runners, events, coverage=(), *, policy="strict", retro
                 output[index, positions["last_trial_placing"]] = float(value)
             except (ValueError, TypeError):
                 pass
+        sec_rows = selected["sectionals"]
+        if sec_rows:
+            sec_cutoff_365 = cutoff - pd.Timedelta(days=365)
+            recent_final_splits: list[float] = []
+            recent_closing_ratios: list[float] = []
+            for row in sec_rows:
+                if row["_occurred"] < sec_cutoff_365:
+                    continue
+                parsed_sec = _parse_sectional_splits(row["typed_values"])
+                if parsed_sec is None:
+                    continue
+                final_split, closing_ratio = parsed_sec
+                if np.isfinite(final_split):
+                    recent_final_splits.append(final_split)
+                if np.isfinite(closing_ratio):
+                    recent_closing_ratios.append(closing_ratio)
+            if recent_final_splits:
+                output[index, positions["sectional_final_split_seconds_last"]] = recent_final_splits[-1]
+                output[index, positions["sectional_final_split_seconds_mean_3"]] = float(np.mean(recent_final_splits[-3:]))
+            if recent_closing_ratios:
+                output[index, positions["sectional_closing_ratio_last"]] = recent_closing_ratios[-1]
+                output[index, positions["sectional_closing_ratio_mean_3"]] = float(np.mean(recent_closing_ratios[-3:]))
+        inc_rows = selected["incidents"]
+        if inc_rows:
+            start_30 = cutoff - pd.Timedelta(days=30)
+            start_90 = cutoff - pd.Timedelta(days=90)
+            start_365 = cutoff - pd.Timedelta(days=365)
+            trouble_30 = 0.0
+            trouble_90 = 0.0
+            slow_90 = 0.0
+            vet_365 = 0.0
+            for row in inc_rows:
+                occ = row["_occurred"]
+                if occ < start_365:
+                    continue
+                values = row["typed_values"]
+                details = values.get("details") or values.get("report") or values.get("incident") or ""
+                tags = classify_steward_incident(details)
+                if tags["vet_distress"]:
+                    vet_365 += 1.0
+                if occ >= start_90:
+                    if tags["excused_trouble"]:
+                        trouble_90 += 1.0
+                    if tags["slow_begin"]:
+                        slow_90 += 1.0
+                if occ >= start_30 and tags["excused_trouble"]:
+                    trouble_30 += 1.0
+            output[index, positions["steward_excused_trouble_last_30d"]] = trouble_30
+            output[index, positions["steward_excused_trouble_last_90d"]] = trouble_90
+            output[index, positions["steward_slow_begin_90d"]] = slow_90
+            output[index, positions["steward_vet_distress_365d"]] = vet_365
     return pd.DataFrame(output, index=runners.index, columns=names)

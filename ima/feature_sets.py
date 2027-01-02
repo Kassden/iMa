@@ -99,10 +99,33 @@ NOTEBOOK_RICH_SCHEMA = FeatureSchema(
     (*RICH_CATEGORICAL_FEATURES, *NOTEBOOK_CATEGORICAL_FEATURES),
 )
 
+DOMAIN_V3_NUMERIC_FEATURES = (
+    "rating_vs_race_mean",
+    "has_blinkers", "first_time_blinkers", "blinkers_added", "blinkers_removed",
+    "tongue_tie_added", "cheekpieces_or_visor_added", "gear_changed_vs_last",
+    "prior_early_pos_frac_3", "prior_front_runner_rate_5",
+    "race_projected_leaders", "race_early_pace_density",
+    "early_speed_vs_race_pace", "closing_kick_x_pace_density",
+    "eb_draw_course_dist_win_rate",
+    "eb_jockey_win_rate", "eb_trainer_win_rate",
+    "eb_jockey_trainer_synergy", "jockey_upgrade_vs_last",
+    "sectional_final_split_seconds_last", "sectional_final_split_seconds_mean_3",
+    "sectional_closing_ratio_last", "sectional_closing_ratio_mean_3",
+    "steward_excused_trouble_last_30d", "steward_excused_trouble_last_90d",
+    "steward_slow_begin_90d", "steward_vet_distress_365d",
+)
+
+NOTEBOOK_RICH_V3_SCHEMA = FeatureSchema(
+    "notebook-rich-v3",
+    (*NOTEBOOK_RICH_SCHEMA.numeric, *DOMAIN_V3_NUMERIC_FEATURES),
+    NOTEBOOK_RICH_SCHEMA.categorical,
+)
+
 FEATURE_SCHEMAS = {
     BASELINE_SCHEMA.name: BASELINE_SCHEMA,
     RICH_SCHEMA.name: RICH_SCHEMA,
     NOTEBOOK_RICH_SCHEMA.name: NOTEBOOK_RICH_SCHEMA,
+    NOTEBOOK_RICH_V3_SCHEMA.name: NOTEBOOK_RICH_V3_SCHEMA,
 }
 
 
@@ -195,6 +218,31 @@ NOTEBOOK_FEATURE_FAMILIES = {
     ),
 }
 
+NOTEBOOK_V3_FEATURE_FAMILIES = {
+    **NOTEBOOK_FEATURE_FAMILIES,
+    "gear_changes": (
+        "has_blinkers", "first_time_blinkers", "blinkers_added", "blinkers_removed",
+        "tongue_tie_added", "cheekpieces_or_visor_added", "gear_changed_vs_last",
+    ),
+    "pace_pressure_map": (
+        "prior_early_pos_frac_3", "prior_front_runner_rate_5",
+        "race_projected_leaders", "race_early_pace_density",
+        "early_speed_vs_race_pace", "closing_kick_x_pace_density",
+    ),
+    "empirical_bayes_context": (
+        "rating_vs_race_mean",
+        "eb_draw_course_dist_win_rate",
+        "eb_jockey_win_rate", "eb_trainer_win_rate",
+        "eb_jockey_trainer_synergy", "jockey_upgrade_vs_last",
+    ),
+    "sectionals_and_steward_nlp": (
+        "sectional_final_split_seconds_last", "sectional_final_split_seconds_mean_3",
+        "sectional_closing_ratio_last", "sectional_closing_ratio_mean_3",
+        "steward_excused_trouble_last_30d", "steward_excused_trouble_last_90d",
+        "steward_slow_begin_90d", "steward_vet_distress_365d",
+    ),
+}
+
 
 FEATURE_ORIGINS = {
     "benter": tuple(RICH_SCHEMA.features),
@@ -215,6 +263,7 @@ FEATURE_ORIGINS = {
         "last_late_position_gain", "avg_late_position_gain_3",
     ),
     "notebook_rich_v2": (*NOTEBOOK_NUMERIC_FEATURES, *NOTEBOOK_CATEGORICAL_FEATURES),
+    "pillar2_domain_v3": DOMAIN_V3_NUMERIC_FEATURES,
 }
 
 
@@ -258,6 +307,18 @@ def validate_feature_contract() -> None:
         raise ValueError(f"Notebook-rich family mismatch: missing={missing}, extra={extra}")
     if len(assigned_notebook) != len(set(assigned_notebook)):
         raise ValueError("Notebook-rich features must belong to exactly one family")
+    v3_features = NOTEBOOK_RICH_V3_SCHEMA.features
+    if len(v3_features) != len(set(v3_features)):
+        raise ValueError("Notebook-rich-v3 feature names must be unique")
+    assigned_v3 = [
+        feature for values in NOTEBOOK_V3_FEATURE_FAMILIES.values() for feature in values
+    ]
+    if set(assigned_v3) != set(v3_features):
+        missing = sorted(set(v3_features) - set(assigned_v3))
+        extra = sorted(set(assigned_v3) - set(v3_features))
+        raise ValueError(f"Notebook-rich-v3 family mismatch: missing={missing}, extra={extra}")
+    if len(assigned_v3) != len(set(assigned_v3)):
+        raise ValueError("Notebook-rich-v3 features must belong to exactly one family")
 
 
 def feature_families_for_schema(schema_name: str) -> dict[str, tuple[str, ...]]:
@@ -272,6 +333,8 @@ def feature_families_for_schema(schema_name: str) -> dict[str, tuple[str, ...]]:
         return dict(FEATURE_FAMILIES)
     if schema_name == NOTEBOOK_RICH_SCHEMA.name:
         return dict(NOTEBOOK_FEATURE_FAMILIES)
+    if schema_name == NOTEBOOK_RICH_V3_SCHEMA.name:
+        return dict(NOTEBOOK_V3_FEATURE_FAMILIES)
     raise ValueError(f"Unknown feature schema: {schema_name}")
 
 

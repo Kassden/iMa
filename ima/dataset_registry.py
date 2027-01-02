@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from .dataset_specs import DatasetRequest
-from .feature_sets import RICH_SCHEMA, NOTEBOOK_RICH_SCHEMA
+from .feature_sets import RICH_SCHEMA, NOTEBOOK_RICH_SCHEMA, NOTEBOOK_RICH_V3_SCHEMA
 from .historical_events import HORSE_ID, FAMILY_WINDOWS, build_event_features, normalize_events, official_source
 from .rich_features import prepare_rich_runner_dataset
 from .speed_features import build_speed_features, finish_seconds, speed_feature_catalog
@@ -166,17 +166,68 @@ def audit_races(source):
     return source.loc[accepted].copy().reset_index(drop=True), exclusions
 
 
+VERIFIED_PRERACE_RATING_COLUMNS = frozenset({
+    "horse_rating",
+    "last_rating",
+    "rating_change",
+    "rating_rank",
+    "rating_vs_race_mean",
+    "poly_rating_sq",
+    "poly_rating_prior_win",
+    "poly_rating_recent_speed",
+})
+
+
 def _catalog(features, event_columns, speed_columns, *, target_only=()):
     # Existing registered schemas supply the allowlist, not all numeric columns.
-    base = set(RICH_SCHEMA.numeric) | set(NOTEBOOK_RICH_SCHEMA.numeric)
-    unsafe_terms = ("market", "rating", "age", "profile", "stakes", "sectional", "trial", "trackwork", "veterinary", "movement", "injury", "fracture", "surgery")
-    base = {name for name in base if not any(term in name for term in unsafe_terms)}
+    base = set(RICH_SCHEMA.numeric) | set(NOTEBOOK_RICH_SCHEMA.numeric) | set(NOTEBOOK_RICH_V3_SCHEMA.numeric)
+    unsafe_terms = (
+        "market", "rating", "age", "profile", "stakes", "sectional", "steward",
+        "trial", "trackwork", "veterinary", "movement", "injury", "fracture", "surgery",
+    )
+    base = {
+        name for name in base
+        if (not any(term in name for term in unsafe_terms)) or (name in VERIFIED_PRERACE_RATING_COLUMNS)
+    }
     columns = (base | set(event_columns) | set(speed_columns)) & set(features)
+    rating_current_deps = {
+        "horse_rating", "rating_change", "rating_rank", "rating_vs_race_mean",
+        "poly_rating_sq", "poly_rating_prior_win", "poly_rating_recent_speed",
+    }
+    gear_current_deps = {
+        "has_blinkers", "first_time_blinkers", "blinkers_added", "blinkers_removed",
+        "tongue_tie_added", "cheekpieces_or_visor_added", "gear_changed_vs_last",
+    }
+    jockey_current_deps = {
+        "jockey_starts", "jockey_win_rate", "jockey_top3_rate",
+        "jockey_trainer_starts", "jockey_trainer_win_rate",
+        "horse_jockey_starts", "horse_jockey_win_rate",
+        "jockey_last_result", "jockey_last_speed_ratio", "jockey_avg_result_90d",
+        "poly_jockey_trainer_win",
+        "eb_jockey_win_rate", "eb_jockey_trainer_synergy", "jockey_upgrade_vs_last",
+    }
+    trainer_current_deps = {
+        "trainer_starts", "trainer_win_rate", "trainer_top3_rate",
+        "jockey_trainer_starts", "jockey_trainer_win_rate",
+        "trainer_last_result", "trainer_avg_result_90d",
+        "poly_jockey_trainer_win",
+        "eb_trainer_win_rate", "eb_jockey_trainer_synergy",
+    }
     current_dependencies = {
-        "draw": {"draw", "draw_bias_starts", "draw_bias_win_rate", "draw_bias_top3_rate"},
+        "draw": {"draw", "draw_bias_starts", "draw_bias_win_rate", "draw_bias_top3_rate", "eb_draw_course_dist_win_rate"},
         "actual_weight": {"actual_weight", "carried_weight_rank", "carried_weight_change", "carried_weight_change_rank", "poly_weight_change_distance"},
         "declared_weight": {"declared_weight", "body_weight_rank", "body_weight_change", "body_weight_change_pct", "weight_change_per_day", "poly_weight_change_distance"},
-        "distance": {"distance", "distance_change", "distance_band_starts", "distance_band_win_rate", "distance_band_top3_rate", "distance_experience_rank"},
+        "distance": {"distance", "distance_change", "distance_band_starts", "distance_band_win_rate", "distance_band_top3_rate", "distance_experience_rank", "eb_draw_course_dist_win_rate"},
+        "course": {"course_starts", "course_win_rate", "eb_draw_course_dist_win_rate"},
+        "surface": {"surface_starts", "surface_win_rate", "eb_draw_course_dist_win_rate"},
+        "horse_rating": rating_current_deps,
+        "rating": rating_current_deps,
+        "gear": gear_current_deps,
+        "horse_gear": gear_current_deps,
+        "jockey_id": jockey_current_deps,
+        "jockey_key": jockey_current_deps,
+        "trainer_id": trainer_current_deps,
+        "trainer_key": trainer_current_deps,
     }
     tainted = set(target_only)
     for name in target_only:
@@ -206,10 +257,14 @@ def _catalog(features, event_columns, speed_columns, *, target_only=()):
             unit = "lb/days" if name == "weight_change_per_day" else "lb"
         elif name == "distance" or name == "last_distance" or name == "distance_change" or name.startswith("total_distance_") or name.endswith("_distance_metres"):
             unit = "m"
-        elif "finish_time" in name:
+        elif "finish_time" in name or name.startswith("sectional_final_split_seconds_"):
             unit = "s"
         elif "lengths_behind" in name:
             unit = "lengths"
+        elif name in {"horse_rating", "last_rating", "rating_change", "rating_vs_race_mean", "poly_rating_prior_win", "poly_rating_recent_speed"}:
+            unit = "rating"
+        elif name == "poly_rating_sq":
+            unit = "rating^2"
         unit = {"poly_distance_sq": "m^2", "poly_draw_distance": "m",
                 "poly_weight_change_distance": "lb*m", "prize": "HKD"}.get(name, unit)
         catalog[name].update(unit=unit, temporal_scope="pre_race", target_tainted=False,
@@ -372,7 +427,7 @@ class DatasetRegistry:
                 protected_races = self._confirmation_races(source, request)
                 code = {name: file_sha256(Path(__file__).parent / name) for name in ("dataset_specs.py", "dataset_registry.py", "historical_events.py", "speed_features.py", "rich_features.py", "data.py", "feature_sets.py", "feature_definitions.py", "feature_expressions.py", "research_targets.py", "research_evaluation.py")}
                 identity = {"request": request.fingerprint(), "source_manifest": file_sha256(snapshot / "manifest.json"), "source_files": source_hashes, "raw_manifest": raw_hash, "code": code,
-                            "feature_semantics_version": "2026.12.calendar-window-v2",
+                            "feature_semantics_version": "2027.01.pillar2-domain-v3",
                             "protected_confirmation_races": sorted(protected_races),
                             "dependencies": {name: version(name) for name in ("numpy", "pandas", "pyarrow", "pydantic")}}
                 dataset_id = "dataset-" + _digest(identity)
@@ -435,12 +490,29 @@ class DatasetRegistry:
                 nonfinite = {name: int(np.isinf(features[name].to_numpy(float)).sum()) for name in numeric}
                 nonfinite = {name: count for name, count in nonfinite.items() if count}
                 features[numeric] = features[numeric].replace([np.inf, -np.inf], np.nan)
+                target_only_set = set(source_manifest.get("target_only_columns", ()))
                 catalog = _catalog(features, event_features.columns, speeds.columns,
                                    target_only=source_manifest.get("target_only_columns", ()))
                 categorical = [name for name in ("venue", "course", "going", "jockey_key", "trainer_key")
-                    if name in features and name not in source_manifest.get("target_only_columns", ())]
+                    if name in features and name not in target_only_set]
+                if (
+                    "horse_gear" in features
+                    and not ({"gear", "horse_gear"} & target_only_set)
+                    and features["horse_gear"].astype(str).ne("UNKNOWN").any()
+                ):
+                    categorical.append("horse_gear")
+                if (
+                    "surface" in features
+                    and not ({"surface", "course"} & target_only_set)
+                    and features["surface"].astype(str).ne("UNKNOWN").any()
+                    and (
+                        ("surface" in clean.columns and clean["surface"].notna().any())
+                        or features["surface"].astype(str).nunique() > 1
+                    )
+                ):
+                    categorical.append("surface")
                 for source_column, derived in (("jockey_id", "jockey_key"), ("trainer_id", "trainer_key")):
-                    if source_column in source_manifest.get("target_only_columns", ()) and derived in categorical:
+                    if source_column in target_only_set and derived in categorical:
                         categorical.remove(derived)
                 formula_report = {"definitions": [], "definition_ids": []}
                 if request.feature_definition_ids:
@@ -549,7 +621,7 @@ class DatasetRegistry:
                     "ordered_row_hashes_sha256": ordered_row_hashes_sha256,
                     "event_audit": event_audit, "validation": report, "promotion": "candidate_only; explicit operator policy required",
                     "target_eligibility": target_eligibility,
-                    "unsupported_requirements": ["raw blobs are not locally replayed by this registry", "source rating/profile publication is unverified; dependent predictors excluded", "condition residuals require parent train-only fitted transforms", "explicit delayed race-result publication excludes that race from development history; delayed-label asof rebuild not yet supported", "dead-heat races excluded by the current single-winner training contract; original tied outcomes preserved upstream"],
+                    "unsupported_requirements": ["raw blobs are not locally replayed by this registry", "source profile/age/stakes snapshot publication is unverified; dependent predictors excluded (pre-race official HKJC handicap rating verified)", "condition residuals require parent train-only fitted transforms", "explicit delayed race-result publication excludes that race from development history; delayed-label asof rebuild not yet supported", "dead-heat races excluded by the current single-winner training contract; original tied outcomes preserved upstream"],
                     "files": {path.name: file_sha256(path) for path in staging.iterdir() if path.is_file()}}
                 _write_json(staging / "manifest.json", manifest)
                 with reserved_output_file(staging/'manifest.sha256','w') as stream:
