@@ -13,6 +13,7 @@ from .feature_sets import (
     FEATURE_FAMILIES,
     FEATURE_SCHEMAS,
     NOTEBOOK_FEATURE_FAMILIES,
+    NOTEBOOK_V3_FEATURE_FAMILIES,
     drop_feature_families,
 )
 from .research_targets import TargetContractError, target_contract, validate_no_forbidden_label_features
@@ -133,6 +134,21 @@ MODEL_PARAMETER_CONTRACTS: dict[str, dict[str, str]] = {
 }
 
 
+CALIBRATION_PARAMETER_CONTRACTS: dict[str, dict[str, str]] = {
+    "none": {},
+    "temperature": {
+        "temperature": "positive finite number",
+        "min_temperature": "positive finite number or null",
+        "max_temperature": "positive finite number or null",
+    },
+    "field_size_temperature": {
+        "l2": "nonnegative finite number",
+        "a": "finite number",
+        "b": "finite number",
+    },
+}
+
+
 BLEND_PARAMETER_CONTRACTS: dict[str, dict[str, str]] = {
     "none": {},
     "market_softmax": {
@@ -230,6 +246,11 @@ class CalibrationSpec(StrictModel):
     kind: Literal["temperature", "field_size_temperature", "none"] = "temperature"
     parameters: dict[str, Any] = Field(default_factory=dict)
 
+    @model_validator(mode="after")
+    def _validate_parameters(self) -> "CalibrationSpec":
+        _validate_calibration_parameters(self.kind, self.parameters)
+        return self
+
 
 class BlendSpec(StrictModel):
     kind: Literal[
@@ -305,7 +326,11 @@ class PipelineRecipe(StrictModel):
     @field_validator("drop_feature_families")
     @classmethod
     def _sort_and_validate_families(cls, value: tuple[str, ...]) -> tuple[str, ...]:
-        known_families = set(FEATURE_FAMILIES) | set(NOTEBOOK_FEATURE_FAMILIES)
+        known_families = (
+            set(FEATURE_FAMILIES)
+            | set(NOTEBOOK_FEATURE_FAMILIES)
+            | set(NOTEBOOK_V3_FEATURE_FAMILIES)
+        )
         unknown = sorted(set(value) - known_families)
         if unknown:
             raise ValueError(f"Unknown feature families: {unknown}")
@@ -414,6 +439,10 @@ class PipelineRecipe(StrictModel):
                     ModelSpec(kind=kind, parameters=parameters)
                     if node.node_id == graph.tuned_estimator_id and kind != self.model.kind:
                         raise ValueError("Outer model must match the primary/tune graph estimator family")
+                elif node.kind == "calibrate":
+                    cal_kind = node.parameters.get("kind", "temperature")
+                    cal_params = {k: v for k, v in node.parameters.items() if k != "kind"}
+                    CalibrationSpec(kind=cal_kind, parameters=cal_params)
                 elif node.kind == "market_blend":
                     blend_kind = node.parameters.get("kind", "market_softmax")
                     blend_params = {
@@ -688,6 +717,54 @@ def _validate_model_parameters(model_kind: str, parameters: dict[str, Any]) -> N
         number("alpha", 0.0, 1_000_000.0, inclusive_lower=True)
         if "fit_intercept" in parameters and not isinstance(parameters["fit_intercept"], bool):
             raise RecipeValidationError("ridge_regressor.fit_intercept must be boolean")
+
+
+def _validate_calibration_parameters(calibration_kind: str, parameters: dict[str, Any]) -> None:
+    allowed = CALIBRATION_PARAMETER_CONTRACTS[calibration_kind]
+    unknown = sorted(set(parameters) - set(allowed))
+    if unknown:
+        raise RecipeValidationError(
+            f"Unsupported {calibration_kind} calibration parameters: {unknown}; allowed: {sorted(allowed)}"
+        )
+
+    def number(
+        name: str,
+        lower: float | None = None,
+        upper: float | None = None,
+        *,
+        inclusive_lower: bool = True,
+        nullable: bool = False,
+    ) -> float | None:
+        if name not in parameters:
+            return None
+        value = parameters[name]
+        if nullable and value is None:
+            return None
+        valid_type = isinstance(value, (int, float)) and not isinstance(value, bool)
+        if not valid_type or not (value == value) or value in {float("inf"), float("-inf")}:
+            raise RecipeValidationError(f"{calibration_kind}.{name} must be finite numeric")
+        numeric = float(value)
+        if lower is not None:
+            lower_ok = numeric >= lower if inclusive_lower else numeric > lower
+            if not lower_ok:
+                op = ">=" if inclusive_lower else ">"
+                raise RecipeValidationError(f"{calibration_kind}.{name} must be {op} {lower}")
+        if upper is not None and numeric > upper:
+            raise RecipeValidationError(f"{calibration_kind}.{name} must be <= {upper}")
+        return numeric
+
+    if calibration_kind == "temperature":
+        number("temperature", 0.0, inclusive_lower=False)
+        min_t = number("min_temperature", 0.0, inclusive_lower=False, nullable=True)
+        max_t = number("max_temperature", 0.0, inclusive_lower=False, nullable=True)
+        if min_t is not None and max_t is not None and min_t >= max_t:
+            raise RecipeValidationError(
+                "temperature.min_temperature must be strictly less than temperature.max_temperature"
+            )
+    elif calibration_kind == "field_size_temperature":
+        number("l2", 0.0, inclusive_lower=True)
+        number("a")
+        number("b")
 
 
 def _validate_blend_parameters(blend_kind: str, parameters: dict[str, Any]) -> None:

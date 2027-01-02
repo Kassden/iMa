@@ -43,10 +43,13 @@ from ima.research_planner_examples import (
 from ima.research_resources import JobWorkload, _family_cost
 from ima.research_search import _default_space
 from ima.research_specs import (
+    CALIBRATION_PARAMETER_CONTRACTS,
+    CalibrationSpec,
     MODEL_PARAMETER_CONTRACTS,
     PipelineRecipe,
     ResearchProposal,
 )
+from ima.research_planner_tools import ScientistToolContext
 from ima.research_store import ResearchLedger
 
 
@@ -808,6 +811,99 @@ class PlannerExamplesLedgerAndPruningTests(unittest.TestCase):
             ))
             self.assertEqual(res_pass.status, "completed")
             self.assertEqual(len(res_pass.metrics["folds"]), 3)
+
+    def test_v3_drop_feature_families_and_calibration_parameter_contracts(self) -> None:
+        v3_only_families = (
+            "gear_changes",
+            "pace_pressure_map",
+            "empirical_bayes_context",
+            "sectionals_and_steward_nlp",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = ScientistToolContext(
+                Path(tmp),
+                evidence_bundle={"decision_id": "D000010", "evidence_id": "EV-10"},
+                limits={"trial_ceiling": 10, "max_new_programs": 4},
+            )
+            for fam in v3_only_families:
+                with self.subTest(v3_family=fam):
+                    recipe = PipelineRecipe(
+                        schema_version=3,
+                        feature_schema="notebook-rich-v3",
+                        drop_feature_families=(fam,),
+                        model={"kind": "lightgbm_race_softmax"},
+                    )
+                    self.assertEqual(recipe.drop_feature_families, (fam,))
+
+                    draft = {
+                        "decision_id": "D000010",
+                        "evidence_id": "EV-10",
+                        "trial_budget": 1,
+                        "programs": [
+                            {
+                                "proposal_id": f"p-drop-{fam}",
+                                "evidence_ids": ["EV-10"],
+                                "hypothesis": f"Ablate {fam} on notebook-rich-v3",
+                                "changed_axes": ["feature_family"],
+                                "recipe": recipe.canonical_payload(),
+                                "expected_observation": "Measure family ablation impact",
+                                "falsification_rule": "Log loss worsens",
+                                "max_trials": 1,
+                                "fixed_parameters": True,
+                            }
+                        ],
+                    }
+                    res = ctx.validate_proposal_draft(decision=draft)
+                    self.assertTrue(res["valid"], f"Expected valid draft for {fam}, got {res}")
+
+                    # v1/v2 schemas must still reject v3-only families via validate_recipe().
+                    for legacy_schema in ("baseline-v1", "benter-rich-v1", "notebook-rich-v2"):
+                        with self.assertRaises(ValidationError):
+                            PipelineRecipe(
+                                schema_version=3,
+                                feature_schema=legacy_schema,
+                                drop_feature_families=(fam,),
+                            )
+
+        # CalibrationSpec parameter contracts accept every valid fit_calibrator key.
+        self.assertEqual(set(CALIBRATION_PARAMETER_CONTRACTS), {"none", "temperature", "field_size_temperature"})
+        self.assertEqual(CalibrationSpec(kind="none", parameters={}).parameters, {})
+        self.assertEqual(CalibrationSpec(kind="temperature", parameters={"temperature": 1.25}).parameters, {"temperature": 1.25})
+        self.assertEqual(
+            CalibrationSpec(kind="temperature", parameters={"min_temperature": 0.1, "max_temperature": 5.0}).parameters,
+            {"min_temperature": 0.1, "max_temperature": 5.0},
+        )
+        self.assertEqual(
+            CalibrationSpec(kind="temperature", parameters={"min_temperature": None, "max_temperature": None}).parameters,
+            {"min_temperature": None, "max_temperature": None},
+        )
+        self.assertEqual(
+            CalibrationSpec(kind="field_size_temperature", parameters={"l2": 0.0, "a": -0.2, "b": 0.35}).parameters,
+            {"l2": 0.0, "a": -0.2, "b": 0.35},
+        )
+
+        # Invalid CalibrationSpec parameters are rejected.
+        invalid_cases = [
+            ("field_size_temperature", {"l2": -1.0}),
+            ("field_size_temperature", {"l2": True}),
+            ("field_size_temperature", {"l2": float("nan")}),
+            ("field_size_temperature", {"a": float("inf")}),
+            ("field_size_temperature", {"bogus": 1}),
+            ("temperature", {"bogus": 1}),
+            ("temperature", {"temperature": 0.0}),
+            ("temperature", {"temperature": -0.5}),
+            ("temperature", {"temperature": True}),
+            ("temperature", {"temperature": float("inf")}),
+            ("temperature", {"min_temperature": 0.0}),
+            ("temperature", {"max_temperature": -1.0}),
+            ("temperature", {"min_temperature": 2.0, "max_temperature": 1.0}),
+            ("temperature", {"min_temperature": 1.5, "max_temperature": 1.5}),
+            ("none", {"l2": 1.0}),
+        ]
+        for kind, params in invalid_cases:
+            with self.subTest(cal_kind=kind, params=params):
+                with self.assertRaises(ValidationError):
+                    CalibrationSpec(kind=kind, parameters=params)
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ from ima.research_model_package import load_research_package
 from ima.research_models import (
     LinearMarketOffsetBlend,
     RaceGroupedSoftmaxOffsetGBDT,
+    _filter_offset_schema,
     apply_stage2_blend,
     fit_stage2_blend,
 )
@@ -304,6 +305,58 @@ class Pillar3MarketOffsetTests(unittest.TestCase):
         )
         self.assertEqual(gbdt.numeric_columns, ("x1", "x3"))
         self.assertEqual(lin.numeric_columns, ("x1", "x3"))
+
+    def test_filter_offset_schema_adversarial_market_odds_and_outcome_rejection(self):
+        adversarial_numeric = (
+            "calibrated_market_probability",
+            "raw_market_probability",
+            "market_odds",
+            "morning_odds",
+            "live_odds",
+            "win_market_probability",
+            "finishing_status",
+            "dividend",
+            "dividends",
+            "lengths_behind",
+            "lengths_raw",
+            "running_position",
+            "speed_ratio_raw",
+            "late_gain_raw",
+            "position_sec1_raw",
+            "position_sec2_raw",
+            "position_sec3_raw",
+            "position_sec4_raw",
+            "finish_time",
+            "finish_time_seconds",
+            "result",
+            "finish_position",
+            "target_top3",
+            "Market_Consensus_Prob",
+            "Closing_Odds",
+        )
+        legitimate_numeric = (
+            "x1",
+            "last_win_odds",
+            "prior_odds_mean",
+            "avg_win_odds_3",
+            "prior_avg_odds",
+        )
+        adversarial_cat = ("finishing_status", "running_position", "market_tier")
+        legitimate_cat = ("horse_gear", "venue")
+
+        filtered = _filter_offset_schema(
+            FeatureSchema(
+                "adversarial-offset",
+                (*legitimate_numeric, *adversarial_numeric),
+                (*legitimate_cat, *adversarial_cat),
+            )
+        )
+        self.assertEqual(filtered.numeric, legitimate_numeric)
+        self.assertEqual(filtered.categorical, legitimate_cat)
+        for col in adversarial_numeric:
+            self.assertNotIn(col, filtered.numeric)
+        for col in adversarial_cat:
+            self.assertNotIn(col, filtered.categorical)
 
     def test_multi_market_blend_with_place_signal_and_graceful_nan_fallback(self):
         frame = _make_synthetic_market_dataset(n_races=240, field_size=8, seed=505, mode="place_market_edge")

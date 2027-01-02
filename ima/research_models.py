@@ -49,8 +49,24 @@ _FORBIDDEN_OFFSET_FEATURES = frozenset({
     "placing",
     "won",
     "finish_time",
+    "finish_time_seconds",
     "finish_seconds",
+    "finish_position",
+    "dividend",
+    "dividends",
+    "finishing_status",
+    "lengths_behind",
+    "lengths_raw",
+    "running_position",
+    "speed_ratio_raw",
+    "late_gain_raw",
+    "position_sec1_raw",
+    "position_sec2_raw",
+    "position_sec3_raw",
+    "position_sec4_raw",
 })
+
+_HISTORICAL_ODDS_PREFIXES = ("last_", "prior_", "avg_")
 
 
 def _thread_override(parameter: str) -> dict[str, int]:
@@ -390,11 +406,15 @@ def _mean_race_nll(probabilities: np.ndarray, target: np.ndarray, race_ids: np.n
 def _filter_offset_schema(schema: FeatureSchema) -> FeatureSchema:
     def _allowed(name: str) -> bool:
         lower = name.lower()
-        return (
-            lower not in _FORBIDDEN_OFFSET_FEATURES
-            and not lower.startswith("current_market")
-            and not lower.startswith("target_")
-        )
+        if lower in _FORBIDDEN_OFFSET_FEATURES:
+            return False
+        if lower.startswith("target_"):
+            return False
+        if "market" in lower:
+            return False
+        if "odds" in lower and not lower.startswith(_HISTORICAL_ODDS_PREFIXES):
+            return False
+        return True
 
     return FeatureSchema(
         name=schema.name,
