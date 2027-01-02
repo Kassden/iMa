@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from .research_diagnostics import load_trial_predictions, slice_champion_errors
@@ -18,6 +20,166 @@ def _read_json_safe(path: Path) -> Any:
         return json.loads(path.read_text())
     except (OSError, ValueError):
         return None
+
+
+def _load_program_proposals(campaign_dir: Path) -> dict[str, dict[str, Any]]:
+    path = campaign_dir / "search" / "programs.jsonl"
+    if not path.is_file():
+        return {}
+    proposals: dict[str, dict[str, Any]] = {}
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if isinstance(row, dict) and isinstance(row.get("program_id"), str) and isinstance(row.get("proposal"), dict):
+                proposals[row["program_id"]] = row["proposal"]
+    except (OSError, ValueError):
+        return proposals
+    return proposals
+
+
+def _attempt_parents_and_axes(
+    row: dict[str, Any],
+    program_proposals: dict[str, dict[str, Any]],
+) -> tuple[list[str], list[str]]:
+    payload = row.get("payload") or {}
+    recipe = payload.get("recipe") or {}
+    program_id = payload.get("program_id")
+    proposal = program_proposals.get(program_id, {}) if isinstance(program_id, str) else {}
+    parents = (
+        payload.get("parent_trial_ids")
+        or proposal.get("parent_trial_ids")
+        or recipe.get("parent_trial_ids")
+        or ()
+    )
+    axes = (
+        payload.get("changed_axes")
+        or proposal.get("changed_axes")
+        or ()
+    )
+    return (
+        [str(p) for p in parents if isinstance(p, str)],
+        [str(a) for a in axes if isinstance(a, str)],
+    )
+
+
+def _extract_fold_scores(row: dict[str, Any]) -> list[float]:
+    result = row.get("result") or {}
+    metrics = result.get("metrics") or {}
+    folds = metrics.get("folds")
+    if not isinstance(folds, list) or not folds:
+        return []
+    source = metrics.get("objective_source") or "model"
+    scores: list[float] = []
+    for fold in folds:
+        if not isinstance(fold, dict):
+            return []
+        block = fold.get(source) if isinstance(fold.get(source), dict) else fold.get("model")
+        value = block.get("race_log_loss") if isinstance(block, dict) else fold.get("objective")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            return []
+        scores.append(float(value))
+    return scores
+
+
+def _per_race_log_loss(preds: pd.DataFrame, prob_col: str) -> pd.DataFrame | None:
+    if preds is None or preds.empty or "race_id" not in preds.columns or prob_col not in preds.columns:
+        return None
+    target_col = "target_probability" if "target_probability" in preds.columns else "target_win"
+    if target_col not in preds.columns:
+        return None
+    probs = pd.to_numeric(preds[prob_col], errors="coerce").to_numpy(dtype=float)
+    targets = pd.to_numeric(preds[target_col], errors="coerce").to_numpy(dtype=float)
+    if not np.isfinite(probs).all() or not np.isfinite(targets).all():
+        return None
+    losses = -targets * np.log(np.clip(probs, 1e-12, 1.0))
+    work = pd.DataFrame({
+        "fold_id": preds["fold_id"].astype(str) if "fold_id" in preds.columns else "all",
+        "race_id": preds["race_id"].astype(str),
+        "date": preds["date"].astype(str) if "date" in preds.columns else preds["race_id"].astype(str),
+        "loss": losses,
+    })
+    return work.groupby(["fold_id", "race_id", "date"], as_index=False)["loss"].sum()
+
+
+def _paired_meeting_stats(
+    child_id: str,
+    parent_id: str,
+    campaign_dir: Path,
+    source: str,
+    preds_cache: dict[str, pd.DataFrame | None],
+) -> dict[str, Any]:
+    for aid in (child_id, parent_id):
+        if aid not in preds_cache:
+            preds_cache[aid] = load_trial_predictions(campaign_dir / "trials" / aid)
+    child_df = preds_cache.get(child_id)
+    parent_df = preds_cache.get(parent_id)
+    if child_df is None or parent_df is None or child_df.empty or parent_df.empty:
+        return {}
+    prob_col = "selected_probability" if (
+        source == "selected"
+        and "selected_probability" in child_df.columns
+        and "selected_probability" in parent_df.columns
+    ) else "model_probability"
+    child_races = _per_race_log_loss(child_df, prob_col)
+    parent_races = _per_race_log_loss(parent_df, prob_col)
+    if child_races is None or parent_races is None:
+        return {}
+    merged = child_races.merge(
+        parent_races[["fold_id", "race_id", "loss"]],
+        on=["fold_id", "race_id"],
+        suffixes=("_child", "_parent"),
+        how="inner",
+    )
+    if merged.empty:
+        return {}
+    merged["diff"] = merged["loss_child"] - merged["loss_parent"]
+    meetings = merged.groupby("date", as_index=False).agg(
+        race_count=("diff", "size"),
+        diff_sum=("diff", "sum"),
+    )
+    m = len(meetings)
+    total_races = int(meetings["race_count"].sum())
+    if m < 2 or total_races <= 0:
+        return {}
+    mean_diff = float(meetings["diff_sum"].sum() / total_races)
+    residuals = meetings["diff_sum"].to_numpy(dtype=float) - meetings["race_count"].to_numpy(dtype=float) * mean_diff
+    variance = (m / (m - 1.0)) * float(np.sum(residuals ** 2)) / (total_races ** 2)
+    se = math.sqrt(max(0.0, variance))
+    result: dict[str, Any] = {
+        "paired_meetings": int(m),
+        "paired_meeting_se": round(se, 6),
+    }
+    if se > 1e-12:
+        result["paired_z_score"] = round(mean_diff / se, 3)
+    return result
+
+
+def _paired_comparison(
+    child_row: dict[str, Any],
+    parent_row: dict[str, Any],
+    campaign_dir: Path,
+    preds_cache: dict[str, pd.DataFrame | None],
+) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    child_folds = _extract_fold_scores(child_row)
+    parent_folds = _extract_fold_scores(parent_row)
+    if child_folds and len(child_folds) == len(parent_folds):
+        deltas = [round(c - p, 6) for c, p in zip(child_folds, parent_folds)]
+        out["folds_improved"] = sum(1 for d in deltas if d < -1e-9)
+        out["n_folds"] = len(deltas)
+        out["fold_deltas"] = deltas
+    source = ((child_row.get("result") or {}).get("metrics") or {}).get("objective_source") or "model"
+    stats = _paired_meeting_stats(
+        str(child_row.get("attempt_id", "")),
+        str(parent_row.get("attempt_id", "")),
+        campaign_dir,
+        source,
+        preds_cache,
+    )
+    out.update(stats)
+    return out
 
 
 def _load_paired_feature_merit(registry_root: Path | None, limit: int = 20) -> list[dict[str, Any]]:
@@ -75,12 +237,17 @@ def build_belief_ledger(
 
     completed = [r for r in terminal if r.get("status") == "completed" and (r.get("result") or {}).get("objective_value") is not None]
     completed.sort(key=lambda r: float((r.get("result") or {}).get("objective_value", float("inf"))))
+    completed_by_id = {r["attempt_id"]: r for r in completed}
+    program_proposals = _load_program_proposals(campaign_dir)
+    preds_cache: dict[str, pd.DataFrame | None] = {}
 
     champion = None
     champion_score = None
     champion_attempt_id = None
+    champion_row = None
     if completed:
         best = completed[0]
+        champion_row = best
         res = best.get("result") or {}
         lineage = res.get("lineage") or {}
         recipe = (best.get("payload") or {}).get("recipe") or {}
@@ -99,6 +266,33 @@ def build_belief_ledger(
             "evaluation_population_hash": lineage.get("evaluation_population_hash"),
         }
 
+    # Winning single-parent mutations for Screen -> Stack -> Prune combination.
+    winning_single_mutations: list[dict[str, Any]] = []
+    for row in completed:
+        parents, changed_axes = _attempt_parents_and_axes(row, program_proposals)
+        if len(parents) != 1 or parents[0] not in completed_by_id:
+            continue
+        parent_row = completed_by_id[parents[0]]
+        child_obj = float((row.get("result") or {})["objective_value"])
+        parent_obj = float((parent_row.get("result") or {})["objective_value"])
+        if child_obj >= parent_obj:
+            continue
+        recipe = (row.get("payload") or {}).get("recipe") or {}
+        comp = _paired_comparison(row, parent_row, campaign_dir, preds_cache)
+        entry: dict[str, Any] = {
+            "attempt_id": row["attempt_id"],
+            "parent_attempt_id": parents[0],
+            "model_kind": (recipe.get("model") or {}).get("kind"),
+            "objective_value": round(child_obj, 6),
+            "parent_objective_value": round(parent_obj, 6),
+            "improvement": round(parent_obj - child_obj, 6),
+            "changed_axes": changed_axes,
+        }
+        entry.update(comp)
+        winning_single_mutations.append(entry)
+    winning_single_mutations.sort(key=lambda item: (-item["improvement"], item["objective_value"]))
+    winning_single_mutations = winning_single_mutations[:8]
+
     # Recent outcomes (newest last in ledger order -> reverse for recency).
     recent_outcomes = []
     for row in reversed(terminal[-max_recent:]):
@@ -107,7 +301,8 @@ def build_belief_ledger(
         recipe = (row.get("payload") or {}).get("recipe") or {}
         score = res.get("objective_value")
         delta = round(float(score) - champion_score, 6) if (score is not None and champion_score is not None) else None
-        recent_outcomes.append({
+        parents, changed_axes = _attempt_parents_and_axes(row, program_proposals)
+        item: dict[str, Any] = {
             "attempt_id": row.get("attempt_id"),
             "program_id": (row.get("payload") or {}).get("program_id"),
             "model_kind": (recipe.get("model") or {}).get("kind"),
@@ -117,8 +312,17 @@ def build_belief_ledger(
             "feature_build_id": lineage.get("feature_build_id"),
             "paired": bool(lineage.get("feature_outcome_paired", False)),
             "paired_improvement": lineage.get("feature_paired_improvement"),
-            "parent_trial_ids": list(recipe.get("parent_trial_ids") or ()),
-        })
+            "parent_trial_ids": parents,
+            "changed_axes": changed_axes,
+        }
+        ref_row = None
+        if len(parents) == 1 and parents[0] in completed_by_id:
+            ref_row = completed_by_id[parents[0]]
+        elif champion_row is not None and row.get("attempt_id") != champion_attempt_id and row.get("status") == "completed":
+            ref_row = champion_row
+        if ref_row is not None:
+            item.update(_paired_comparison(row, ref_row, campaign_dir, preds_cache))
+        recent_outcomes.append(item)
 
     # Separate untested preparation timeouts from genuine scientific errors.
     fold_errors_raw = _read_json_safe(campaign_dir / "fold-dependency-errors.json") or {}
@@ -187,7 +391,10 @@ def build_belief_ledger(
     champion_gap_summary: dict[str, Any] = {}
     if champion_attempt_id:
         trial_dir = campaign_dir / "trials" / champion_attempt_id
-        preds = load_trial_predictions(trial_dir)
+        preds = preds_cache.get(champion_attempt_id)
+        if champion_attempt_id not in preds_cache:
+            preds = load_trial_predictions(trial_dir)
+            preds_cache[champion_attempt_id] = preds
         if preds is not None and not preds.empty:
             feat = features_frame
             if feat is None and dataset_path is not None and Path(dataset_path).is_file():
@@ -212,6 +419,7 @@ def build_belief_ledger(
         "champion": champion,
         "champion_vs_market": champion_gap_summary,
         "top_error_slices": top_error_slices,
+        "winning_single_mutations": winning_single_mutations,
         "paired_feature_merit": paired_merit,
         "recent_outcomes": recent_outcomes,
         "falsified_hypotheses": falsified,
@@ -220,12 +428,37 @@ def build_belief_ledger(
         "completed_attempt_ids": [r["attempt_id"] for r in completed[:50]],
     }
 
-    # Enforce strict byte budget by trimming verbose lists if needed.
-    encoded = json.dumps(ledger_obj, separators=(",", ":"), default=str).encode("utf-8")
-    if len(encoded) > max_bytes:
-        ledger_obj["recent_outcomes"] = ledger_obj["recent_outcomes"][:6]
-        ledger_obj["paired_feature_merit"] = ledger_obj["paired_feature_merit"][:10]
-        ledger_obj["completed_attempt_ids"] = ledger_obj["completed_attempt_ids"][:20]
+    # Enforce strict byte budget by progressively trimming verbose lists if needed.
+    def _byte_size(obj: dict[str, Any]) -> int:
+        return len(json.dumps(obj, separators=(",", ":"), default=str).encode("utf-8"))
+
+    trim_plan = (
+        ("completed_attempt_ids", 20),
+        ("paired_feature_merit", 10),
+        ("recent_outcomes", 6),
+        ("winning_single_mutations", 5),
+        ("untested_timeouts", 5),
+        ("prep_scientific_errors", 5),
+        ("falsified_hypotheses", 5),
+        ("top_error_slices", 3),
+        ("paired_feature_merit", 4),
+        ("recent_outcomes", 3),
+        ("winning_single_mutations", 3),
+        ("completed_attempt_ids", 10),
+        ("paired_feature_merit", 0),
+        ("recent_outcomes", 1),
+        ("winning_single_mutations", 1),
+        ("completed_attempt_ids", 5),
+        ("top_error_slices", 0),
+        ("falsified_hypotheses", 0),
+        ("untested_timeouts", 0),
+        ("prep_scientific_errors", 0),
+    )
+    for key, limit in trim_plan:
+        if _byte_size(ledger_obj) <= max_bytes:
+            break
+        if isinstance(ledger_obj.get(key), list) and len(ledger_obj[key]) > limit:
+            ledger_obj[key] = ledger_obj[key][:limit]
     return ledger_obj
 
 

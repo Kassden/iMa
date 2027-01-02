@@ -246,7 +246,10 @@ def _family_cost(workload):
             raise ValueError("Positive finite cost setting required: " + name)
         return float(value)
 
-    iterations = positive("max_iter", positive("iterations", positive("iteration_bucket", 1) * 200))
+    iterations = positive(
+        "max_iter",
+        positive("iterations", positive("n_estimators", positive("iteration_bucket", 1) * 200)),
+    )
     folds = workload.folds
     family = workload.family.removeprefix("graph:")
     if family == "gaussian_probit":
@@ -272,7 +275,7 @@ def _family_cost(workload):
         memory = 2 * GIB + workload.rows * int(math.ceil(dimension)) * 8 * 12
         memory += math.ceil(runners * runners * quadrature * 8 * 8)
         return memory, wall
-    if family in {"boosted", "catboost_classifier", "catboost_regressor"}:
+    if family in {"boosted", "lightgbm_race_softmax", "catboost_classifier", "catboost_regressor"}:
         return 0, 600 * folds * max(1, iterations / 200) * max(1, positive("depth", 6) / 6) ** 2
     return 0, 600 * folds * max(1, iterations / 200)
 

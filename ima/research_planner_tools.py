@@ -432,7 +432,7 @@ class ScientistToolContext:
                     "path": ["programs", idx, "recipe", "model", "kind"],
                     "message": (
                         "catboost_classifier is unsupported in schema_version=3 executor; "
-                        "use boosted, benter_conditional_logit, gaussian_probit, logit, or a regressor pipeline_graph"
+                        "use lightgbm_race_softmax, boosted, benter_conditional_logit, gaussian_probit, logit, or a regressor pipeline_graph"
                     ),
                 })
             if recipe.schema_version == 3 and recipe.feature_discovery is not None:

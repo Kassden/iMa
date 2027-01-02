@@ -846,12 +846,13 @@ def run_scientist_decision(
     """
     from .research_expansion import PlannerDecision
     from .research_planner_tools import SCIENTIST_TOOL_SCHEMAS
-    from .research_planner_examples import adapter_recipe_examples
+    from .research_planner_examples import adapter_recipe_examples, heterogeneous_pool_recipe_examples
 
     system_prompt = (
         "You are the iMa self-learning horse-racing ML research scientist. "
         "There is NO 80/20 Benter lane quota: allocate compute purely by expected scientific "
-        "information gain across Benter conditional logit, boosted trees, probit, and composed graphs. "
+        "information gain across lightgbm_race_softmax, Benter conditional logit, boosted trees, "
+        "probit, and heterogeneous composed graphs. "
         "The two initial user JSON messages form one logical bundle: the first contains static schemas "
         "and contracts; the second contains current decision identity, limits, belief_ledger, "
         "feature_lifecycle, and optional operator_directive. "
@@ -867,7 +868,8 @@ def run_scientist_decision(
         "inspect_feature_coverage(columns) so you never guess "
         "missing/sparse predictors or parent recipes.\n"
         "3. Prefer single-axis, paired-control mutations against the intact champion targeting a named "
-        "residual slice. Never re-propose a recipe/search signature already present in campaign history "
+        "residual slice, and stack proven orthogonal winners from belief_ledger.winning_single_mutations "
+        "(Screen -> Stack -> Prune). Never re-propose a recipe/search signature already present in campaign history "
         "(it deduplicates to 0 new trials); either mutate features/transforms/parameters or extend an "
         "active non-fixed program_id via extensions.\n"
         "4. Feature engineering: DO NOT use recipe.feature_discovery (Featuretools DFS times out on full "
@@ -890,8 +892,12 @@ def run_scientist_decision(
         "drop_feature_families + valid recipe.extra_numeric_features), never undeclared catalog "
         "predictors, categoricals, fold-unavailable columns, or same-recipe feature_definitions outputs. "
         "Never use current-race outcomes, final odds, market probabilities, or targets as fundamental inputs.\n"
-        "5. Schema rules: catboost_classifier is unsupported in schema_version=3 (use boosted, "
-        "benter_conditional_logit, gaussian_probit, logit, or a regressor pipeline_graph); "
+        "5. Schema rules: catboost_classifier is unsupported in schema_version=3 (use lightgbm_race_softmax, "
+        "boosted, benter_conditional_logit, gaussian_probit, logit, or a pipeline_graph); "
+        "schema_version=3 also supports calibration.kind=field_size_temperature, optional "
+        "recipe.time_decay_half_life_days, and Stage-2 market-offset blends (blend.kind in "
+        "market_softmax, multi_market_softmax, linear_market_offset, gbdt_market_offset, none — strictly "
+        "downstream of fundamental predictions); "
         "fixed_parameters=true requires max_trials=1 and search_space={}; when tuning "
         "hyperparameters (max_trials>1 or non-empty search_space), set fixed_parameters=false and only "
         "place keys from allowed_model_parameters[recipe.model.kind] in search_space (put blend settings "
@@ -904,7 +910,7 @@ def run_scientist_decision(
     static_init = {
         "task": "Propose scientifically disciplined self-learning experiments after inspecting campaign evidence with tools.",
         "allowed_model_parameters": MODEL_PARAMETER_CONTRACTS,
-        "adapter_recipe_examples": adapter_recipe_examples(),
+        "adapter_recipe_examples": adapter_recipe_examples() + heterogeneous_pool_recipe_examples(),
         "decision_schema": PlannerDecision.model_json_schema(),
     }
 

@@ -239,6 +239,7 @@ def audit_decisions(decisions, evidence):
                     "model": {"hyperparameters", "model_family"}, "seed": {"hyperparameters"},
                     "feature_schema": {"feature_schema"}, "drop_feature_families": {"feature_family"},
                     "transforms": {"transform"}, "train_window": {"dataset_window"},
+                    "time_decay_half_life_days": {"dataset_window", "hyperparameters"},
                     "target": {"target"}, "calibration": {"calibration"}, "blend": {"market_blend"},
                     "feature_definitions": {"feature_creation"},
                     "extra_numeric_features": {"feature_creation", "feature_family", "transform"},

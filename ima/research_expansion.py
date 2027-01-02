@@ -927,7 +927,7 @@ def _workload(recipe, rows, revision, environment, *, stage="fit", shared=None,n
         native_threads=native_threads, native_thread_settings={"native":native_threads}, search_settings={"depth":recipe.model.parameters.get("depth"),
             "quadrature_order":recipe.model.parameters.get("quadrature_order"),
             "heteroscedastic":recipe.model.parameters.get("heteroscedastic"),
-            "iteration_bucket":math.ceil(recipe.model.parameters.get("max_iter",recipe.model.parameters.get("iterations",200))/200),
+            "iteration_bucket":math.ceil(recipe.model.parameters.get("max_iter",recipe.model.parameters.get("iterations",recipe.model.parameters.get("n_estimators",200)))/200),
             "graph_structure":_graph_cost_structure(recipe.pipeline_graph),
             "discovery_id":spec.discovery_id() if spec else None},
         shared_artifacts=shared or {}, implementation_revision=revision,
@@ -945,7 +945,7 @@ def _native_threads(recipe,rows,cpu_budget,*,pending_trials=None):
     kinds = {recipe.model.kind}
     if recipe.pipeline_graph:
         kinds.update(node.get("parameters",{}).get("model_kind","") for node in recipe.pipeline_graph["nodes"])
-    parallel = {"catboost","catboost_regressor","catboost_ranker","lightgbm_ranker","boosted","hist_gradient_regressor","gaussian_probit","benter_conditional_logit"}
+    parallel = {"catboost","catboost_regressor","catboost_ranker","lightgbm_ranker","lightgbm_race_softmax","boosted","hist_gradient_regressor","gaussian_probit","benter_conditional_logit"}
     threads = 4 if rows >= 50000 else 2 if rows >= 2000 else 1
     if pending_trials is not None:
         threads = min(threads, max(1, cpu_budget // max(1, pending_trials)))

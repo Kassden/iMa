@@ -631,6 +631,15 @@ def _default_space(model_kind: str) -> dict[str, SearchDimension]:
         return {"l2": SearchDimension(kind="float", low=.001, high=1., log=True)}
     if model_kind == "benter_conditional_logit":
         return {"l2": SearchDimension(kind="float", low=0.001, high=5.0, log=True)}
+    if model_kind == "lightgbm_race_softmax":
+        return {
+            "learning_rate": SearchDimension(kind="float", low=0.015, high=0.12, log=True),
+            "n_estimators": SearchDimension(kind="int", low=100, high=500),
+            "num_leaves": SearchDimension(kind="int", low=7, high=63),
+            "min_child_samples": SearchDimension(kind="int", low=10, high=100),
+            "reg_lambda": SearchDimension(kind="float", low=0.1, high=20.0, log=True),
+            "colsample_bytree": SearchDimension(kind="float", low=0.5, high=1.0),
+        }
     if model_kind == "lightgbm_lambdarank":
         return {"learning_rate": SearchDimension(kind="float", low=0.02, high=0.12, log=True)}
     if model_kind in {"catboost_classifier", "catboost_regressor"}:

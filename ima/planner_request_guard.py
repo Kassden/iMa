@@ -115,7 +115,7 @@ def bounded_context(projected, max_bytes=CONTEXT_BYTES):
                                  "To change its settings too declare hyperparameters and describe a joint test. "
                                  "fixed_parameters=true means no Optuna tuning, NOT unchanged parent settings.",
         "fold_local_graph_limit": "With recipe.transforms or feature_discovery, win-probability graph "
-                                 "estimator nodes support logit, boosted, benter_conditional_logit and gaussian_probit; "
+                                 "estimator nodes support logit, boosted, benter_conditional_logit, lightgbm_race_softmax and gaussian_probit; "
                                  "catboost_classifier and performance_distribution ancestors are unsupported on that path.",
         "adjusted_speed_graph_limit": "Graph feature_discovery.adjusted_speed_residuals=true requires an unimplemented nested residual fit contract. Use residuals=false or a supported non-graph recipe.",
     }
@@ -308,7 +308,7 @@ def semantic_preflight(decision, evidence):
                 if node.output.kind == "performance_distribution":
                     errors.append(f"{proposal.proposal_id}: fold-local learned-feature graph cannot use performance_distribution ancestors")
                 elif node.output.kind == "win_probability" and kind not in {
-                        "logit", "boosted", "benter_conditional_logit", "gaussian_probit"}:
+                        "logit", "boosted", "benter_conditional_logit", "lightgbm_race_softmax", "gaussian_probit"}:
                     errors.append(f"{proposal.proposal_id}: fold-local learned-feature win node does not implement {kind}")
     if errors:
         if repairs:
