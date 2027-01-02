@@ -200,11 +200,13 @@ class SeasonFeatureTests(unittest.TestCase):
         unknown["finishing_status"] = "PU"
         self.assertEqual(self.build(history=unknown).prior_second_count.tolist(), [0.0, 0.0])
 
-    def test_raw_gear_is_not_promoted_into_frozen_categorical_feature(self):
+    def test_raw_gear_populates_horse_gear_with_explicit_precedence(self):
         query = self.query.assign(gear=["B", "TT"])
-        self.assertEqual(self.build(query=query).horse_gear.tolist(), ["UNKNOWN", "UNKNOWN"])
+        self.assertEqual(self.build(query=query).horse_gear.tolist(), ["B", "TT"])
         explicit = query.assign(horse_gear=["canonical-B", "canonical-TT"])
         self.assertEqual(self.build(query=explicit).horse_gear.tolist(), explicit.horse_gear.tolist())
+        empty_gear = self.query.assign(gear=["--", np.nan])
+        self.assertEqual(self.build(query=empty_gear).horse_gear.tolist(), ["NONE", "UNKNOWN"])
 
     def test_all_supported_outcome_aliases_are_blanked_and_not_predictors(self):
         query = self.query.copy()

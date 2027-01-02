@@ -14,11 +14,11 @@ import pandas as pd
 
 from .feature_sets import FEATURE_SCHEMAS, NOTEBOOK_RICH_SCHEMA
 from .historical_events import instant
-from .rich_features import _late_gain, _running_positions, _series, _surface, parse_lengths
+from .rich_features import _extract_horse_gear, _late_gain, _running_positions, _series, _surface, parse_lengths
 from .speed_features import SPEED_STATS, _statistics, finish_seconds
 
 
-SUPPORTED_SCHEMAS = tuple(FEATURE_SCHEMAS)
+SUPPORTED_SCHEMAS = ("baseline-v1", "benter-rich-v1", "notebook-rich-v2")
 SPEED_EXTRA_FEATURES = tuple(
     f"past_race_speed_{name}" for name in (
         "mean_3_mps", "mean_5_mps", "recency_weighted_mps", "std_5_mps",
@@ -110,8 +110,9 @@ def _normalize(raw: pd.DataFrame, *, query: bool) -> pd.DataFrame:
         _series(frame, "race_class").astype("string").str.extract(r"(\d+)")[0], errors="coerce",
     )
     for name in NOTEBOOK_RICH_SCHEMA.categorical:
-        if name != "surface":
+        if name not in {"surface", "horse_gear"}:
             frame[name] = _series(frame, name).fillna("UNKNOWN").astype(str)
+    frame["horse_gear"] = _extract_horse_gear(frame).astype(str)
     frame["surface"] = [_surface(c, s) for c, s in zip(frame.course, _series(frame, "surface"))]
     frame["distance_band"] = (frame.distance / 200).round().mul(200)
     for entity in ("jockey", "trainer"):
@@ -321,8 +322,8 @@ def build_season_features(
     spellings raise rather than creating a new history bucket. Terminal jockey
     (-n) allowance annotations are metadata, not part of a rider identity.
     going_raw, jockey_name_raw and apprentice_allowance_lbs preserve evidence.
-    Raw gear is retained as provenance; only explicit horse_gear populates that
-    frozen categorical feature, matching prepare_rich_runner_dataset.
+    Raw gear is retained as provenance and normalized into horse_gear when
+    explicit horse_gear is absent or UNKNOWN, matching prepare_rich_runner_dataset.
     Pass an entire query field; duplicate numbers/horses and conflicting history
     are rejected. Output retains query order and index. Query outcomes/odds are
     blanked, including placing/dead-heat aliases and raw outcome measurements,
