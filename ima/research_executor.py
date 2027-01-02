@@ -16,7 +16,16 @@ import pandas as pd
 from sklearn.isotonic import IsotonicRegression
 
 from .feature_sets import FEATURE_SCHEMAS, FeatureSchema, drop_feature_families
-from .modeling import MarketBlend, RaceProbabilityModel, TemperatureCalibrator, normalize_by_race
+from .modeling import (
+    FieldSizeTemperatureCalibrator,
+    MarketBlend,
+    RaceProbabilityModel,
+    TemperatureCalibrator,
+    compute_exponential_time_decay_weights,
+    fit_calibrator,
+    fit_market_blend,
+    normalize_by_race,
+)
 from .research_evaluation import (
     ProtocolManifest,
     baseline_probabilities,
@@ -25,7 +34,13 @@ from .research_evaluation import (
     select_fold,
 )
 from .research_model_package import FeatureReplayContext, ResearchModelPackage, speed_to_finish_seconds
-from .research_models import ResearchClassifier, ResearchRegressor, secondary_target_diagnostics
+from .research_models import (
+    ResearchClassifier,
+    ResearchRegressor,
+    apply_stage2_blend,
+    fit_stage2_blend,
+    secondary_target_diagnostics,
+)
 from .research_preparation import PreparationArtifact, PreparationCacheWaitTimeout
 from .research_specs import PerformanceDistributionSpec, PipelineRecipe, is_fundamental_first_portfolio
 from .research_storage import StorageBlocked, as_storage_blocked, storage_writer, reserved_output_file
@@ -75,6 +90,8 @@ class RecipeExecutionRequest:
     portfolio_version: str | None = None
     managed_episode_nonce: str | None = None
     supervised_fit: bool = False
+    fold1_prune_margin: float | None = None
+    reference_fold1_race_log_loss: float | None = None
 
 
 @dataclass(frozen=True)
@@ -102,26 +119,33 @@ class RecipeExecutionResult:
 class FittedWinRecipeModel:
     model: RaceProbabilityModel
     transforms: FittedResearchTransforms
-    calibrator: TemperatureCalibrator | None
-    blend: MarketBlend | None
+    calibrator: TemperatureCalibrator | FieldSizeTemperatureCalibrator | None
+    blend: Any
     feature_schema: FeatureSchema
     residual_history: Any = None
 
-    def predict_fundamental_proba(self, frame: pd.DataFrame) -> np.ndarray:
+    def _transformed_frame(self, frame: pd.DataFrame) -> pd.DataFrame:
         transformed = self.transforms.transform(self.residual_history.transform(frame) if self.residual_history else frame)
-        transformed = _ensure_feature_columns(transformed, self.feature_schema)
+        return _ensure_feature_columns(transformed, self.feature_schema)
+
+    def predict_fundamental_proba(self, frame: pd.DataFrame) -> np.ndarray:
+        transformed = self._transformed_frame(frame)
         probabilities = self.model.predict_proba(transformed)
         if self.calibrator is not None:
             probabilities = self.calibrator.transform(probabilities, transformed["race_id"])
         return probabilities
 
     def predict_proba(self, frame: pd.DataFrame) -> np.ndarray:
-        probabilities = self.predict_fundamental_proba(frame)
+        transformed = self._transformed_frame(frame)
+        probabilities = self.model.predict_proba(transformed)
+        if self.calibrator is not None:
+            probabilities = self.calibrator.transform(probabilities, transformed["race_id"])
         if self.blend is not None:
-            probabilities = self.blend.transform(
+            probabilities = apply_stage2_blend(
+                self.blend,
                 probabilities,
                 frame["market_probability"].to_numpy(dtype=float),
-                frame["race_id"],
+                transformed,
             )
         return probabilities
 
@@ -250,6 +274,8 @@ def preparation_dependency_id(
         protocol_payload = protocol.to_dict()
     else:
         protocol_payload = dict(protocol)
+        protocol_payload.pop("fold1_prune_margin", None)
+        protocol_payload.pop("reference_fold1_race_log_loss", None)
         protocol_payload.setdefault("whole_meeting_boundaries", True)
     schema = _effective_schema(recipe)
     payload = {
@@ -445,8 +471,8 @@ def _prepare_direct_parquet_folds(request, dependency_id):
         schema = _effective_frame_schema(request.recipe, payload)
         fold_labelled = _ensure_feature_columns(fold_labelled, schema)
         required_population_columns = set(schema.features) | set(request.recipe.extra_numeric_features or ()) | {"race_id", "date", "race_no", "horse_no",
-            "horse_id", "target_win", "target_probability", "market_probability", "result",
-            "field_size", "win_odds", "finishing_status"}
+            "horse_id", "target_win", "target_probability", "market_probability", "place_market_probability", "result",
+            "field_size", "win_odds", "place_odds", "finishing_status"}
         fold_labelled = fold_labelled.loc[:, [name for name in fold_labelled if name in required_population_columns]]
         # Trust the full population's fold membership and row order. Verify the filtered
         # read contains precisely those rows before handing it to the existing preparer.
@@ -487,7 +513,7 @@ def _delta_fold_population_columns(path, request):
     required = {"date", "race_no", "race_id", "horse_no", "target_win", "target_probability"}
     # Keep the eligibility and protocol inputs consumed by schema-3 validation.
     required |= {"horse_id", "field_size", "result", "finishing_status", "market_probability",
-                 "win_odds", "finish_seconds", "finish_time"}
+                 "place_market_probability", "win_odds", "place_odds", "finish_seconds", "finish_time"}
     manifest_path = Path(path).parent / "manifest.json"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
     catalog = manifest.get("predictor_catalog", manifest.get("eligible_predictors", manifest.get("feature_catalog", {})))
@@ -514,7 +540,7 @@ def _read_delta_fold_positions(request, positions):
         catalog = {row["name"]: row for row in catalog if isinstance(row, dict) and "name" in row}
     required = set(_effective_schema(request.recipe).features) | set(request.recipe.extra_numeric_features or ()) | {
         "date", "race_id", "race_no", "horse_no", "horse_id", "field_size", "target_win",
-        "target_probability", "result", "finishing_status", "market_probability", "win_odds",
+        "target_probability", "result", "finishing_status", "market_probability", "place_market_probability", "win_odds", "place_odds",
         "finish_seconds", "finish_time", "distance", "actual_weight", "lengths_raw", "source",
         "jockey_id", "jockey_key", "trainer_id", "trainer_key", "observed_at", "venue",
         "course", "surface", "horse_rating", "odds_snapshot_at", "forecast_at",
@@ -549,7 +575,7 @@ def _read_direct_parquet_fold(request, race_ids):
     # that established validation intact while projecting only its declared closure.
     required = set(_effective_schema(request.recipe).features) | set(request.recipe.extra_numeric_features or ()) | {
         "date", "race_id", "race_no", "horse_no", "horse_id", "field_size", "target_win",
-        "target_probability", "result", "finishing_status", "market_probability", "win_odds",
+        "target_probability", "result", "finishing_status", "market_probability", "place_market_probability", "win_odds", "place_odds",
         "finish_seconds", "finish_time", "distance", "actual_weight", "lengths_raw", "source",
         "jockey_id", "jockey_key", "trainer_id", "trainer_key", "observed_at", "venue",
         "course", "surface", "horse_rating", "odds_snapshot_at", "forecast_at",
@@ -585,7 +611,7 @@ def execute_recipe(request: RecipeExecutionRequest) -> RecipeExecutionResult:
         _write_json_atomic(request.output_dir/"stage.json",{"phase":"training","started_at_epoch":time.time()})
         with ExitStack() as pins:
             result = _execute_frame(request, frame, observed_hash, started, pins=pins)
-        if request.recipe.schema_version == 3:
+        if request.recipe.schema_version == 3 and result.status == "completed":
             result.lineage.update(_v6_result_lineage(request, frame, result, observed_hash))
         if request.recipe.feature_discovery:
             result.artifacts["discovery_manifest"] = str(request.output_dir / "discovery-manifest.json")
@@ -702,6 +728,22 @@ def _v6_result_lineage(request, frame, result, dataset_hash):
     return lineage
 
 
+def _extract_prune_config(request: RecipeExecutionRequest) -> tuple[float | None, float | None]:
+    margin = request.fold1_prune_margin
+    if margin is None and "fold1_prune_margin" in request.protocol_parameters:
+        margin = request.protocol_parameters["fold1_prune_margin"]
+    reference = request.reference_fold1_race_log_loss
+    if reference is None and "reference_fold1_race_log_loss" in request.protocol_parameters:
+        reference = request.protocol_parameters["reference_fold1_race_log_loss"]
+    parsed_margin = float(margin) if margin is not None else None
+    parsed_reference = float(reference) if reference is not None else None
+    if parsed_margin is not None and (not np.isfinite(parsed_margin) or parsed_margin < 0.0):
+        raise ValueError("fold1_prune_margin must be finite and nonnegative")
+    if parsed_reference is not None and not np.isfinite(parsed_reference):
+        raise ValueError("reference_fold1_race_log_loss must be finite")
+    return parsed_margin, parsed_reference
+
+
 def _recipe_fold_inputs(request, frame):
     """Shared eligibility, labels, feature schema and temporal split for prep and fit."""
     recipe = request.recipe
@@ -719,6 +761,8 @@ def _recipe_fold_inputs(request, frame):
     schema = _effective_frame_schema(recipe, frame)
     labelled = _ensure_feature_columns(labelled, schema)
     protocol_parameters = dict(request.protocol_parameters)
+    protocol_parameters.pop("fold1_prune_margin", None)
+    protocol_parameters.pop("reference_fold1_race_log_loss", None)
     if recipe.schema_version == 3:
         protocol_parameters.setdefault("whole_meeting_boundaries", True)
     protocol = make_protocol_manifest(
@@ -729,7 +773,7 @@ def _recipe_fold_inputs(request, frame):
     if recipe.schema_version == 3 and recipe.target.kind == "win_probability" and not any((
         recipe.pipeline_graph,recipe.feature_discovery,recipe.transforms,recipe.performance_distribution)):
         required = set(schema.features) | {"race_id","date","race_no","horse_no","horse_id",
-            "target_win","target_probability","market_probability","result","field_size","win_odds","finishing_status"}
+            "target_win","target_probability","market_probability","place_market_probability","result","field_size","win_odds","place_odds","finishing_status"}
         attributes = dict(labelled.attrs)
         before = len(labelled.columns)
         labelled = labelled.loc[:,[name for name in labelled if name in required]]
@@ -758,6 +802,9 @@ def _execute_frame(
     prediction_rows: list[pd.DataFrame] = []
     final_model: FittedWinRecipeModel | None = None
     effective_training: list[dict[str, Any]] = []
+    fold1_prune_margin, reference_fold1_loss = _extract_prune_config(request)
+    pruned_after_fold_1 = False
+    pruned_fold1_loss: float | None = None
     for fold_index, fold in enumerate(protocol.folds, 1):
         progress = {"fold_id": fold.fold_id, "fold_index": fold_index, "fold_count": len(protocol.folds)}
         _execution_progress(request, "preparing", **progress)
@@ -768,30 +815,45 @@ def _execute_frame(
         transformed_train, transformed_calibration, transformed_score, fitted_transforms, fold_schema, residual_history = _prepared_fold(
             request,train,calibration,score,schema,fold.fold_id,"target_win",pins=pins)
         _execution_progress(request, "training", **progress)
+        train_weights = compute_exponential_time_decay_weights(
+            transformed_train, recipe.time_decay_half_life_days
+        )
         if recipe.model.kind == "gaussian_probit":
             from .performance_probit import fit_probit
-            model = fit_probit(transformed_train,fold_schema,recipe.model.parameters)
+            fit_kwargs = {"sample_weight": train_weights} if train_weights is not None else {}
+            model = fit_probit(
+                transformed_train, fold_schema, recipe.model.parameters,
+                **fit_kwargs,
+            )
         else:
+            fit_kwargs = {"sample_weight": train_weights} if train_weights is not None else {}
             model = RaceProbabilityModel(
                 kind=recipe.model.kind, parameters=dict(recipe.model.parameters),
                 random_state=recipe.seed, feature_schema=fold_schema,
-            ).fit(transformed_train)
+            ).fit(transformed_train, **fit_kwargs)
         _execution_progress(request, "evaluating", **progress)
         calibration_probabilities = model.predict_proba(transformed_calibration)
-        calibrator = None
-        if recipe.calibration.kind == "temperature":
-            calibrator = TemperatureCalibrator.fit(
-                calibration_probabilities, transformed_calibration
-            )
+        calibrator = fit_calibrator(
+            recipe.calibration.kind,
+            calibration_probabilities,
+            transformed_calibration,
+            recipe.calibration.parameters,
+        )
+        if calibrator is not None:
             calibration_probabilities = calibrator.transform(
                 calibration_probabilities, transformed_calibration["race_id"]
             )
         blend = None
-        if recipe.blend.kind == "market_softmax":
-            blend = MarketBlend.fit(
-                calibration_probabilities,
-                transformed_calibration["market_probability"].to_numpy(dtype=float),
-                transformed_calibration,
+        if recipe.blend.kind != "none":
+            blend = fit_stage2_blend(
+                recipe.blend.kind,
+                train_frame=transformed_train,
+                calibration_frame=transformed_calibration,
+                fundamental_cal_probs=calibration_probabilities,
+                feature_schema=fold_schema,
+                parameters=recipe.blend.parameters,
+                sample_weight=train_weights,
+                seed=recipe.seed,
             )
         score_probabilities = model.predict_proba(transformed_score)
         if calibrator is not None:
@@ -803,10 +865,11 @@ def _execute_frame(
         )
         selected_probabilities = score_probabilities
         if blend is not None:
-            selected_probabilities = blend.transform(
+            selected_probabilities = apply_stage2_blend(
+                blend,
                 score_probabilities,
                 transformed_score["market_probability"].to_numpy(dtype=float),
-                transformed_score["race_id"],
+                transformed_score,
             )
         selected = evaluate_research_probabilities(
             selected_probabilities, transformed_score, label="selected"
@@ -846,8 +909,11 @@ def _execute_frame(
                 selected["race_weighted_log_loss"] - calibrated_market["race_weighted_log_loss"]
             ),
             "market_temperature": market_calibrator.temperature,
-            "blend_fundamental_weight": blend.fundamental_weight if blend else None,
-            "blend_market_weight": blend.market_weight if blend else None,
+            "blend_kind": recipe.blend.kind,
+            "blend_fundamental_weight": getattr(blend, "fundamental_weight", None) if blend else None,
+            "blend_market_weight": getattr(blend, "market_weight", None) if blend else None,
+            "blend_residual_weight": getattr(blend, "residual_weight", None) if blend else None,
+            "blend_place_market_weight": getattr(blend, "place_market_weight", None) if blend else None,
         })
         predictions = transformed_score[["race_id", "date", "race_no", "horse_no", "target_win"]].copy()
         predictions["fold_id"] = fold.fold_id
@@ -882,6 +948,17 @@ def _execute_frame(
             transformed_calibration if recipe.schema_version == 3 else calibration,
             transformed_score if recipe.schema_version == 3 else score, recipe,request.output_dir,fold.fold_id,
             prepared=recipe.schema_version == 3)
+        fold1_loss = float(standalone["metrics"]["race_log_loss"])
+        if (
+            fold_index == 1
+            and fold1_prune_margin is not None
+            and reference_fold1_loss is not None
+            and fold1_loss > reference_fold1_loss + fold1_prune_margin
+        ):
+            pruned_after_fold_1 = True
+            pruned_fold1_loss = fold1_loss
+            _execution_progress(request, "fold_pruned", **progress)
+            break
         _execution_progress(request, "fold_completed", **progress)
 
     if not folds or final_model is None:
@@ -909,28 +986,17 @@ def _execute_frame(
             and row["blend_fundamental_weight"] <= 1e-6 for row in folds
         ])),
     }
+    if pruned_after_fold_1:
+        metrics["pruned_after_fold_1"] = True
+        metrics["fold1_prune_margin"] = fold1_prune_margin
+        metrics["reference_fold1_race_log_loss"] = reference_fold1_loss
+        metrics["fold1_race_log_loss"] = pruned_fold1_loss
     request.output_dir.mkdir(parents=True, exist_ok=True)
     protocol_path = request.output_dir / "protocol.json"
     predictions_path = request.output_dir / "predictions.csv"
     package_path = request.output_dir / "package"
     _write_json_atomic(protocol_path, protocol.to_dict())
     _write_csv_atomic(predictions_path, pd.concat(prediction_rows, ignore_index=True))
-    package = ResearchModelPackage(
-        final_model,
-        recipe,
-        protocol_id=protocol.protocol_id,
-        code_revision=request.code_revision,
-        portfolio_version=request.portfolio_version,
-        feature_context=_feature_replay_context(request, fold_schema, score, dataset_hash=dataset_hash) if recipe.schema_version == 3 else None,
-    )
-    package.save(package_path, private_retry=True)
-    conditional = getattr(final_model.model,"conditional",None)
-    if conditional is not None and conditional.preprocessor is not None:
-        weights = pd.DataFrame({
-            "feature": conditional.preprocessor.get_feature_names_out(),
-            "coefficient": conditional.coefficients,
-        })
-        _write_csv_atomic(package_path/'feature-weights.csv',weights)
     feature_program_id = recipe.feature_program_id(dataset_hash)
     feature_program_path = request.output_dir / "feature-program.json"
     _write_json_atomic(feature_program_path, {
@@ -942,6 +1008,29 @@ def _execute_frame(
         "train_window": recipe.train_window,
         "effective_training": effective_training,
     })
+    artifacts = {
+        "protocol": str(protocol_path),
+        "predictions": str(predictions_path),
+        "feature_program": str(feature_program_path),
+    }
+    if not pruned_after_fold_1:
+        package = ResearchModelPackage(
+            final_model,
+            recipe,
+            protocol_id=protocol.protocol_id,
+            code_revision=request.code_revision,
+            portfolio_version=request.portfolio_version,
+            feature_context=_feature_replay_context(request, fold_schema, score, dataset_hash=dataset_hash) if recipe.schema_version == 3 else None,
+        )
+        package.save(package_path, private_retry=True)
+        artifacts["package"] = str(package_path)
+        conditional = getattr(final_model.model,"conditional",None)
+        if conditional is not None and conditional.preprocessor is not None:
+            weights = pd.DataFrame({
+                "feature": conditional.preprocessor.get_feature_names_out(),
+                "coefficient": conditional.coefficients,
+            })
+            _write_csv_atomic(package_path/'feature-weights.csv',weights)
     result = RecipeExecutionResult(
         schema_version=RESULT_SCHEMA_VERSION,
         attempt_id=request.attempt_id,
@@ -949,19 +1038,14 @@ def _execute_frame(
         trial_number=request.trial_number,
         recipe_hash=recipe.recipe_hash(),
         target_kind=recipe.target.kind,
-        status="completed",
+        status="pruned" if pruned_after_fold_1 else "completed",
         objective_name=(
             "development_fundamental_race_log_loss"
             if fundamental_first else _objective_name(recipe.target.kind)
         ),
         objective_value=objective,
         metrics=metrics,
-        artifacts={
-            "protocol": str(protocol_path),
-            "predictions": str(predictions_path),
-            "package": str(package_path),
-            "feature_program": str(feature_program_path),
-        },
+        artifacts=artifacts,
         lineage={
             "dataset_hash": dataset_hash,
             "feature_program_id": feature_program_id,
@@ -1076,12 +1160,14 @@ class GraphComponentRecipeModel:
         self.feature_schema = _schema_with_transform_features(selected, self.recipe)
         left = _ensure_feature_columns(self.transforms.transform(left), self.feature_schema)
         if self.output_kind == "win_probability":
+            weights = compute_exponential_time_decay_weights(left, self.recipe.time_decay_half_life_days)
+            fit_kwargs = {"sample_weight": weights} if weights is not None else {}
             if self.model_kind == "gaussian_probit":
                 from .performance_probit import fit_probit
-                self.model = fit_probit(left, self.feature_schema, self.parameters)
+                self.model = fit_probit(left, self.feature_schema, self.parameters, **fit_kwargs)
             else:
                 self.model = RaceProbabilityModel(kind=self.model_kind, parameters=self.parameters,
-                    random_state=self.recipe.seed, feature_schema=self.feature_schema).fit(left)
+                    random_state=self.recipe.seed, feature_schema=self.feature_schema).fit(left, **fit_kwargs)
         elif self.output_kind in {"point_prediction", "ranking_score"}:
             self.model = ResearchRegressor(self.model_kind, self.parameters).fit(left, self.feature_schema, self.label)
         else:
@@ -1140,6 +1226,9 @@ def _execute_graph_frame(request, labelled, schema, protocol, dataset_hash, star
                          if nested_selection else None)
     folds, prediction_rows, reports, effective_training = [], [], [], []
     final_model = None
+    fold1_prune_margin, reference_fold1_loss = _extract_prune_config(request)
+    pruned_after_fold_1 = False
+    pruned_fold1_loss: float | None = None
     for fold_index, fold in enumerate(protocol.folds, 1):
         progress = {"fold_id": fold.fold_id, "fold_index": fold_index, "fold_count": len(protocol.folds)}
         _execution_progress(request, "training", **progress)
@@ -1177,6 +1266,7 @@ def _execute_graph_frame(request, labelled, schema, protocol, dataset_hash, star
         fitted = fit_graph(graph_spec, train, calibration, schema, recipe.seed,
             model_spec=recipe.model, estimator_factories=factories or None,
             prediction_store=PredictionStore(request.output_dir.parent.parent/"graph-prediction-cache"),
+            time_decay_half_life_days=recipe.time_decay_half_life_days,
             **selection_options)
         _execution_progress(request, "evaluating", **progress)
         component_features = []
@@ -1232,6 +1322,17 @@ def _execute_graph_frame(request, labelled, schema, protocol, dataset_hash, star
         effective_training.append({"fold_id": fold.fold_id, "rows": len(train), "races": train.race_id.nunique(),
             "features": list(replay_schema.features), "fit_scope": "recursive_forward_oof",
             "training_cutoff": fitted.fit_report["training_cutoff"]})
+        if (
+            contract.kind == "win_probability"
+            and fold_index == 1
+            and fold1_prune_margin is not None
+            and reference_fold1_loss is not None
+            and float(row["model"]["race_log_loss"]) > reference_fold1_loss + fold1_prune_margin
+        ):
+            pruned_after_fold_1 = True
+            pruned_fold1_loss = float(row["model"]["race_log_loss"])
+            _execution_progress(request, "fold_pruned", **progress)
+            break
         _execution_progress(request, "fold_completed", **progress)
     if final_model is None:
         raise ValueError("Graph protocol produced no executable folds")
@@ -1244,18 +1345,28 @@ def _execute_graph_frame(request, labelled, schema, protocol, dataset_hash, star
     _write_csv_atomic(predictions_path, pd.concat(prediction_rows, ignore_index=True))
     _write_json_atomic(graph_report_path, {"folds": reports, "physical_fits": sum(r["physical_fits"] for r in reports),
         "component_execution": "sequential; no nested worker pool"})
-    ResearchModelPackage(final_model, recipe, protocol.protocol_id, request.code_revision, request.portfolio_version,
-        _feature_replay_context(request, replay_schema, score, dataset_hash=dataset_hash)).save(package_path, private_retry=True)
-    result = RecipeExecutionResult(RESULT_SCHEMA_VERSION, request.attempt_id, request.proposal_id,
-        request.trial_number, recipe.recipe_hash(), recipe.target.kind, "completed",
-        "development_fundamental_race_log_loss" if fundamental_first and contract.kind == "win_probability" else _objective_name(contract.kind),
-        objective, {"objective": objective, "objective_source": source if contract.kind == "win_probability" else "model",
+    artifacts = {"protocol": str(protocol_path), "predictions": str(predictions_path), "graph_fits": str(graph_report_path)}
+    if not pruned_after_fold_1:
+        ResearchModelPackage(final_model, recipe, protocol.protocol_id, request.code_revision, request.portfolio_version,
+            _feature_replay_context(request, replay_schema, score, dataset_hash=dataset_hash)).save(package_path, private_retry=True)
+        artifacts["package"] = str(package_path)
+    metrics_payload = {"objective": objective, "objective_source": source if contract.kind == "win_probability" else "model",
             "folds": folds, "summary": _aggregate_fold_metrics(folds), "metric_contract_version": 3 if fundamental_first else METRIC_CONTRACT_VERSION,
             "metric_directions": _metric_directions(folds), "effective_training": effective_training,
             "component_attribution": [r["attribution"] for r in reports],
             "physical_component_fits": sum(r["physical_fits"] for r in reports),
-            "dataset_exclusions": labelled.attrs.get("dataset_exclusions",{})},
-        {"protocol": str(protocol_path), "predictions": str(predictions_path), "package": str(package_path), "graph_fits": str(graph_report_path)},
+            "dataset_exclusions": labelled.attrs.get("dataset_exclusions",{})}
+    if pruned_after_fold_1:
+        metrics_payload["pruned_after_fold_1"] = True
+        metrics_payload["fold1_prune_margin"] = fold1_prune_margin
+        metrics_payload["reference_fold1_race_log_loss"] = reference_fold1_loss
+        metrics_payload["fold1_race_log_loss"] = pruned_fold1_loss
+    result = RecipeExecutionResult(RESULT_SCHEMA_VERSION, request.attempt_id, request.proposal_id,
+        request.trial_number, recipe.recipe_hash(), recipe.target.kind,
+        "pruned" if pruned_after_fold_1 else "completed",
+        "development_fundamental_race_log_loss" if fundamental_first and contract.kind == "win_probability" else _objective_name(contract.kind),
+        objective, metrics_payload,
+        artifacts,
         {"dataset_hash": dataset_hash, "protocol_id": protocol.protocol_id,
             "feature_program_id": recipe.feature_program_id(dataset_hash), "code_revision": request.code_revision,
             "environment_hash": request.environment_hash}, round(time.perf_counter()-started, 6))
@@ -1672,9 +1783,11 @@ def _discovery_diagnostics(fitted, train, calibration, score, recipe, output, fo
         smaller=train[train.race_id.isin(races.race_id.iloc[len(races)//2:])]
         model=copy.deepcopy(fitted.model)
         if contract.kind=="win_probability":
-            model.fit(smaller)
+            smaller_weights = compute_exponential_time_decay_weights(smaller, recipe.time_decay_half_life_days)
+            fit_kwargs = {"sample_weight": smaller_weights} if smaller_weights is not None else {}
+            model.fit(smaller, **fit_kwargs)
             calframe=_ensure_feature_columns(calibration if prepared else fitted.transforms.transform(calibration),fitted.feature_schema)
-            calibrator=TemperatureCalibrator.fit(model.predict_proba(calframe),calframe) if recipe.calibration.kind=="temperature" else None
+            calibrator=fit_calibrator(recipe.calibration.kind, model.predict_proba(calframe), calframe, recipe.calibration.parameters)
         else:
             model.fit(smaller,fitted.feature_schema,contract.label_column)
             calibrator=None
@@ -1840,7 +1953,7 @@ def _v6_feature_frame(frame, request):
             synthesis_metadata[parsed.feature_id] = entry
     required = set(_effective_schema(request.recipe).features) | set(request.recipe.extra_numeric_features or ()) | set(formulas)
     required |= {"date","race_id","race_no","horse_no","horse_id","field_size","target_win",
-                 "target_probability","result","finishing_status","market_probability","win_odds",
+                 "target_probability","result","finishing_status","market_probability","place_market_probability","win_odds","place_odds",
                  "finish_seconds","finish_time","distance","actual_weight","lengths_raw","source",
                  "jockey_id","jockey_key","trainer_id","trainer_key"}
     if request.recipe.feature_definitions:

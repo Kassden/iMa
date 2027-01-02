@@ -67,6 +67,18 @@ MODEL_PARAMETER_CONTRACTS: dict[str, dict[str, str]] = {
         "l2": "number from 0 through 100",
         "max_iter": "integer from 1 through 5000",
     },
+    "lightgbm_race_softmax": {
+        "learning_rate": "number greater than 0 and at most 1",
+        "n_estimators": "integer from 1 through 2000",
+        "num_leaves": "integer from 2 through 255",
+        "max_depth": "integer from 1 through 64 or null",
+        "min_child_samples": "integer from 1 through 1000",
+        "reg_lambda": "number from 0 through 100",
+        "reg_alpha": "number from 0 through 100",
+        "colsample_bytree": "number greater than 0 and at most 1",
+        "subsample": "number greater than 0 and at most 1",
+        "min_split_gain": "number from 0 through 100",
+    },
     "lightgbm_lambdarank": {
         "learning_rate": "number greater than 0 and at most 1",
         "n_estimators": "integer from 1 through 2000",
@@ -121,6 +133,48 @@ MODEL_PARAMETER_CONTRACTS: dict[str, dict[str, str]] = {
 }
 
 
+BLEND_PARAMETER_CONTRACTS: dict[str, dict[str, str]] = {
+    "none": {},
+    "market_softmax": {
+        "l2": "number from 0 through 100",
+        "max_weight": "number greater than 0 and at most 20",
+        "fundamental_weight": "number from 0 through 20",
+        "market_weight": "number from 0 through 20",
+    },
+    "multi_market_softmax": {
+        "l2": "number from 0 through 100",
+        "max_weight": "number greater than 0 and at most 20",
+        "fundamental_weight": "number from 0 through 20",
+        "win_market_weight": "number from 0 through 20",
+        "market_weight": "number from 0 through 20",
+        "place_market_weight": "number from 0 through 20",
+    },
+    "linear_market_offset": {
+        "l2": "number from 0 through 10000",
+        "max_iter": "integer from 1 through 5000",
+        "gate_l2": "number from 0 through 100",
+        "max_weight": "number greater than 0 and at most 20",
+        "mkt_temp_scale": "number greater than 0 and at most 20 or null",
+    },
+    "gbdt_market_offset": {
+        "n_estimators": "integer from 1 through 2000",
+        "learning_rate": "number greater than 0 and at most 1",
+        "num_leaves": "integer from 2 through 255",
+        "max_depth": "integer from 1 through 64 or null",
+        "min_child_samples": "integer from 1 through 1000",
+        "reg_lambda": "number from 0 through 1000",
+        "reg_alpha": "number from 0 through 1000",
+        "colsample_bytree": "number greater than 0 and at most 1",
+        "subsample": "number greater than 0 and at most 1",
+        "min_split_gain": "number from 0 through 100",
+        "l2": "number from 0 through 100",
+        "gate_l2": "number from 0 through 100",
+        "max_weight": "number greater than 0 and at most 20",
+        "mkt_temp_scale": "number greater than 0 and at most 20 or null",
+    },
+}
+
+
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -155,6 +209,7 @@ class ModelSpec(StrictModel):
         "logit",
         "benter_conditional_logit",
         "boosted",
+        "lightgbm_race_softmax",
         "pairwise_ranker",
         "hist_gradient_regressor",
         "ridge_regressor",
@@ -172,13 +227,24 @@ class ModelSpec(StrictModel):
 
 
 class CalibrationSpec(StrictModel):
-    kind: Literal["temperature", "none"] = "temperature"
+    kind: Literal["temperature", "field_size_temperature", "none"] = "temperature"
     parameters: dict[str, Any] = Field(default_factory=dict)
 
 
 class BlendSpec(StrictModel):
-    kind: Literal["market_softmax", "none"] = "market_softmax"
+    kind: Literal[
+        "market_softmax",
+        "multi_market_softmax",
+        "linear_market_offset",
+        "gbdt_market_offset",
+        "none",
+    ] = "market_softmax"
     parameters: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _validate_parameters(self) -> "BlendSpec":
+        _validate_blend_parameters(self.kind, self.parameters)
+        return self
 
 
 class PerformanceDistributionSpec(StrictModel):
@@ -208,10 +274,11 @@ class PerformanceDistributionSpec(StrictModel):
 class PipelineRecipe(StrictModel):
     schema_version: Literal[2, 3] = 2
     target: TargetSpec = Field(default_factory=TargetSpec)
-    feature_schema: Literal["baseline-v1", "benter-rich-v1", "notebook-rich-v2"] = "baseline-v1"
+    feature_schema: Literal["baseline-v1", "benter-rich-v1", "notebook-rich-v2", "notebook-rich-v3"] = "baseline-v1"
     drop_feature_families: tuple[str, ...] = ()
     transforms: tuple[TransformSpec, ...] = ()
     train_window: Literal["all_history", "trailing_3_years"] = "all_history"
+    time_decay_half_life_days: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     model: ModelSpec = Field(default_factory=ModelSpec)
     calibration: CalibrationSpec = Field(default_factory=CalibrationSpec)
     blend: BlendSpec = Field(default_factory=BlendSpec)
@@ -222,6 +289,13 @@ class PipelineRecipe(StrictModel):
     pipeline_graph: dict[str, Any] | None = None
     performance_distribution: dict[str, Any] | None = None
     dataset_ref: str | None = None
+
+    @field_validator("time_decay_half_life_days", mode="before")
+    @classmethod
+    def _reject_bool_half_life(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("time_decay_half_life_days must be a positive number, not boolean")
+        return value
 
     @field_validator("feature_discovery", mode="before")
     @classmethod
@@ -241,12 +315,18 @@ class PipelineRecipe(StrictModel):
     def _validate_compatibility(self) -> "PipelineRecipe":
         expansion_fields = (
             self.feature_definitions, self.extra_numeric_features, self.pipeline_graph,
-            self.performance_distribution, self.dataset_ref,
+            self.performance_distribution, self.dataset_ref, self.time_decay_half_life_days,
         )
         if self.schema_version == 2 and any(v is not None for v in expansion_fields):
             raise ValueError("Expansion fields require recipe schema_version=3")
         if self.model.kind == "gaussian_probit" and self.schema_version != 3:
             raise ValueError("Gaussian probit requires recipe schema_version=3")
+        if self.model.kind == "lightgbm_race_softmax" and self.schema_version != 3:
+            raise ValueError("lightgbm_race_softmax requires recipe schema_version=3")
+        if self.calibration.kind == "field_size_temperature" and self.schema_version != 3:
+            raise ValueError("field_size_temperature calibration requires recipe schema_version=3")
+        if self.blend.kind in {"multi_market_softmax", "linear_market_offset", "gbdt_market_offset"} and self.schema_version != 3:
+            raise ValueError(f"{self.blend.kind} blend requires recipe schema_version=3")
         if self.feature_discovery is not None and self.feature_discovery.schema_version == 2 and self.schema_version != 3:
             raise ValueError("V2 discovery requires recipe schema_version=3")
         if self.feature_definitions:
@@ -334,6 +414,15 @@ class PipelineRecipe(StrictModel):
                     ModelSpec(kind=kind, parameters=parameters)
                     if node.node_id == graph.tuned_estimator_id and kind != self.model.kind:
                         raise ValueError("Outer model must match the primary/tune graph estimator family")
+                elif node.kind == "market_blend":
+                    blend_kind = node.parameters.get("kind", "market_softmax")
+                    blend_params = {
+                        k: v for k, v in node.parameters.items()
+                        if k not in {"kind", "market_column", "availability_column", "parameters"}
+                    }
+                    if isinstance(node.parameters.get("parameters"), dict):
+                        blend_params.update(node.parameters["parameters"])
+                    BlendSpec(kind=blend_kind, parameters=blend_params)
             nodes = {node.node_id: node for node in graph.nodes}
             fundamental = nodes[graph.fundamental_node_id or graph.output_node_id]
             if fundamental.output.kind != "win_probability":
@@ -470,6 +559,8 @@ def validate_recipe(recipe: PipelineRecipe) -> None:
         contract = target_contract(recipe.target.kind, recipe.target.parameters)
     except TargetContractError as exc:
         raise RecipeValidationError(str(exc)) from exc
+    if recipe.feature_schema not in FEATURE_SCHEMAS:
+        raise RecipeValidationError(f"Unknown feature schema: {recipe.feature_schema}")
     schema = FEATURE_SCHEMAS[recipe.feature_schema]
     schema = drop_feature_families(schema, recipe.drop_feature_families)
     validate_no_forbidden_label_features(contract, list(schema.features))
@@ -477,7 +568,7 @@ def validate_recipe(recipe: PipelineRecipe) -> None:
         _validate_model_target(recipe.model.kind, contract.model_task, recipe.target.kind)
     if recipe.target.kind != "win_probability" and recipe.blend.kind != "none":
         raise RecipeValidationError("Only win_probability recipes may use market blend")
-    if recipe.target.kind != "win_probability" and recipe.calibration.kind == "temperature":
+    if recipe.target.kind != "win_probability" and recipe.calibration.kind in {"temperature", "field_size_temperature"}:
         raise RecipeValidationError("Temperature calibration is only registered for win_probability")
 
 
@@ -501,11 +592,14 @@ def experiment_spec_from_recipe(recipe: PipelineRecipe):
 
 
 def _validate_model_target(model_kind: str, task: str, target_kind: str) -> None:
-    classifiers = {"logit", "boosted", "benter_conditional_logit", "catboost_classifier", "gaussian_probit"}
+    classifiers = {
+        "logit", "boosted", "benter_conditional_logit", "catboost_classifier",
+        "gaussian_probit", "lightgbm_race_softmax",
+    }
     rankers = {"pairwise_ranker", "lightgbm_lambdarank"}
     regressors = {"hist_gradient_regressor", "ridge_regressor", "catboost_regressor"}
-    if model_kind in {"benter_conditional_logit", "gaussian_probit"} and target_kind != "win_probability":
-        raise RecipeValidationError("benter_conditional_logit requires win_probability")
+    if model_kind in {"benter_conditional_logit", "gaussian_probit", "lightgbm_race_softmax"} and target_kind != "win_probability":
+        raise RecipeValidationError(f"{model_kind} requires win_probability")
     if task == "classifier" and model_kind not in classifiers:
         raise RecipeValidationError(f"{target_kind} requires a classifier model")
     if task == "ranker" and model_kind not in rankers:
@@ -559,6 +653,17 @@ def _validate_model_parameters(model_kind: str, parameters: dict[str, Any]) -> N
         integer("n_estimators", 1, 2000)
         integer("num_leaves", 2, 255)
         integer("min_child_samples", 1, 1000)
+    elif model_kind == "lightgbm_race_softmax":
+        number("learning_rate", 0.0, 1.0, inclusive_lower=False)
+        integer("n_estimators", 1, 2000)
+        integer("num_leaves", 2, 255)
+        integer("max_depth", 1, 64, nullable=True)
+        integer("min_child_samples", 1, 1000)
+        number("reg_lambda", 0.0, 100.0, inclusive_lower=True)
+        number("reg_alpha", 0.0, 100.0, inclusive_lower=True)
+        number("colsample_bytree", 0.0, 1.0, inclusive_lower=False)
+        number("subsample", 0.0, 1.0, inclusive_lower=False)
+        number("min_split_gain", 0.0, 100.0, inclusive_lower=True)
     elif model_kind in {"catboost_classifier", "catboost_regressor"}:
         number("learning_rate", 0.0, 1.0, inclusive_lower=False)
         number("l2_leaf_reg", 0.0, 100.0, inclusive_lower=True)
@@ -583,6 +688,76 @@ def _validate_model_parameters(model_kind: str, parameters: dict[str, Any]) -> N
         number("alpha", 0.0, 1_000_000.0, inclusive_lower=True)
         if "fit_intercept" in parameters and not isinstance(parameters["fit_intercept"], bool):
             raise RecipeValidationError("ridge_regressor.fit_intercept must be boolean")
+
+
+def _validate_blend_parameters(blend_kind: str, parameters: dict[str, Any]) -> None:
+    allowed = BLEND_PARAMETER_CONTRACTS[blend_kind]
+    unknown = sorted(set(parameters) - set(allowed))
+    if unknown:
+        raise RecipeValidationError(
+            f"Unsupported {blend_kind} blend parameters: {unknown}; allowed: {sorted(allowed)}"
+        )
+
+    def number(name: str, lower: float, upper: float, *, inclusive_lower: bool, nullable: bool = False) -> None:
+        if name not in parameters:
+            return
+        value = parameters[name]
+        if nullable and value is None:
+            return
+        valid_type = isinstance(value, (int, float)) and not isinstance(value, bool)
+        if not valid_type or not (value == value) or value in {float("inf"), float("-inf")}:
+            raise RecipeValidationError(f"{blend_kind}.{name} must be finite numeric")
+        lower_ok = value >= lower if inclusive_lower else value > lower
+        if not lower_ok or value > upper:
+            bracket = "[" if inclusive_lower else "("
+            raise RecipeValidationError(
+                f"{blend_kind}.{name} must be in {bracket}{lower}, {upper}]"
+            )
+
+    def integer(name: str, lower: int, upper: int, *, nullable: bool = False) -> None:
+        if name not in parameters:
+            return
+        value = parameters[name]
+        if nullable and value is None:
+            return
+        if not isinstance(value, int) or isinstance(value, bool) or not lower <= value <= upper:
+            raise RecipeValidationError(
+                f"{blend_kind}.{name} must be an integer from {lower} through {upper}"
+            )
+
+    if blend_kind == "market_softmax":
+        number("l2", 0.0, 100.0, inclusive_lower=True)
+        number("max_weight", 0.0, 20.0, inclusive_lower=False)
+        number("fundamental_weight", 0.0, 20.0, inclusive_lower=True)
+        number("market_weight", 0.0, 20.0, inclusive_lower=True)
+    elif blend_kind == "multi_market_softmax":
+        number("l2", 0.0, 100.0, inclusive_lower=True)
+        number("max_weight", 0.0, 20.0, inclusive_lower=False)
+        number("fundamental_weight", 0.0, 20.0, inclusive_lower=True)
+        number("win_market_weight", 0.0, 20.0, inclusive_lower=True)
+        number("market_weight", 0.0, 20.0, inclusive_lower=True)
+        number("place_market_weight", 0.0, 20.0, inclusive_lower=True)
+    elif blend_kind == "linear_market_offset":
+        number("l2", 0.0, 10000.0, inclusive_lower=True)
+        integer("max_iter", 1, 5000)
+        number("gate_l2", 0.0, 100.0, inclusive_lower=True)
+        number("max_weight", 0.0, 20.0, inclusive_lower=False)
+        number("mkt_temp_scale", 0.0, 20.0, inclusive_lower=False, nullable=True)
+    elif blend_kind == "gbdt_market_offset":
+        integer("n_estimators", 1, 2000)
+        number("learning_rate", 0.0, 1.0, inclusive_lower=False)
+        integer("num_leaves", 2, 255)
+        integer("max_depth", 1, 64, nullable=True)
+        integer("min_child_samples", 1, 1000)
+        number("reg_lambda", 0.0, 1000.0, inclusive_lower=True)
+        number("reg_alpha", 0.0, 1000.0, inclusive_lower=True)
+        number("colsample_bytree", 0.0, 1.0, inclusive_lower=False)
+        number("subsample", 0.0, 1.0, inclusive_lower=False)
+        number("min_split_gain", 0.0, 100.0, inclusive_lower=True)
+        number("l2", 0.0, 100.0, inclusive_lower=True)
+        number("gate_l2", 0.0, 100.0, inclusive_lower=True)
+        number("max_weight", 0.0, 20.0, inclusive_lower=False)
+        number("mkt_temp_scale", 0.0, 20.0, inclusive_lower=False, nullable=True)
 
 
 def validate_research_proposal_batch(proposals: list[ResearchProposal]) -> None:

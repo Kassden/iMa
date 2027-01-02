@@ -33,7 +33,7 @@ def _array_digest(values):
     return digest.hexdigest()
 
 
-def _warmstart_key(model, frame, x, y, training_context):
+def _warmstart_key(model, frame, x, y, training_context, sample_weight=None):
     """Hash training-only values and state; never serialize frames or preprocessors."""
     if not isinstance(training_context, dict) or not training_context.get("fold_id"):
         raise ValueError("Warm starts require explicit training_context.fold_id")
@@ -60,6 +60,8 @@ def _warmstart_key(model, frame, x, y, training_context):
             "scaler_samples": _array_digest(scaler.n_samples_seen_)},
         "versions": {"numpy": np.__version__, "pandas": pd.__version__,
                      "scipy": scipy.__version__, "sklearn": sklearn.__version__}}
+    if sample_weight is not None:
+        payload["sample_weight"] = _array_digest(sample_weight)
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 
@@ -410,7 +412,7 @@ class GaussianRaceProbit:
         codes = pd.factorize(frame["race_id"], sort=False)[0]
         return _race_center(matrix, codes), codes
 
-    def fit(self, frame, *, progress_callback=None, cache_dir=None, training_context=None):
+    def fit(self, frame, *, progress_callback=None, cache_dir=None, training_context=None, sample_weight=None):
         if self.l2 <= 0 or self.scale_l2 <= 0 or self.max_iter < 1:
             raise ValueError("Probit requires positive identification regularization")
         started = perf_counter()
@@ -418,6 +420,13 @@ class GaussianRaceProbit:
         self.fit_diagnostics = {}
         x, codes = self._matrix(frame, fit=True)
         y = frame["target_win"].to_numpy(float)
+        weights = None
+        if sample_weight is not None:
+            weights = np.asarray(sample_weight, dtype=float)
+            if (weights.ndim != 1 or len(weights) != len(frame)
+                    or not np.isfinite(weights).all() or np.any(weights < 0.0)
+                    or float(np.sum(weights)) <= 0.0):
+                raise ValueError("Probit sample_weight must be a finite, nonnegative 1D array with positive sum")
         groups = _race_groups(codes)
         if not groups or any(len(g) < 2 or not np.isin(y[g], [0, 1]).all() or y[g].sum() != 1 for g in groups):
             raise ValueError("Probit needs complete races and exactly one winner")
@@ -436,7 +445,9 @@ class GaussianRaceProbit:
         def objective(parameters):
             nonlocal objective_seconds, evaluations, gradient_norm
             tick = perf_counter()
-            result = self._objective_and_gradient(parameters, x, codes, groups, winners, batches=batches)
+            result = self._objective_and_gradient(
+                parameters, x, codes, groups, winners, batches=batches, sample_weight=weights
+            )
             objective_seconds += perf_counter()-tick
             evaluations += 1
             gradient_norm = float(np.linalg.norm(result[1], ord=np.inf))
@@ -445,7 +456,7 @@ class GaussianRaceProbit:
         initial = np.zeros(dimension*(2 if self.heteroscedastic else 1))
         warmstart_key, cache_path, warmstart_used = None, None, False
         if cache_dir is not None:
-            warmstart_key = _warmstart_key(self, frame, x, y, training_context)
+            warmstart_key = _warmstart_key(self, frame, x, y, training_context, sample_weight=weights)
             cache_path = Path(cache_dir)/f"{warmstart_key}.json"
             cached = _read_warmstart(cache_path, warmstart_key, len(initial))
             if cached is not None:
@@ -548,27 +559,39 @@ class GaussianRaceProbit:
         emit("fit_completed", float(result.fun))
         return self
 
-    def _objective_and_gradient(self, parameters, x, codes, groups, winners, *, batches=None):
+    def _objective_and_gradient(self, parameters, x, codes, groups, winners, *, batches=None, sample_weight=None):
         dimension = x.shape[1]
         means = x @ parameters[:dimension]
         scales = self._scales(x, parameters[dimension:], codes) if self.heteroscedastic else np.ones(len(x))
         mean_gradient = np.zeros(len(x))
         scale_gradient = np.zeros(len(x)) if self.heteroscedastic else None
         losses = []
+        total_weight = 0.0
         for indices, selected_winners in (batches if batches is not None else _race_batches(groups,winners,self.quadrature_order)):
             batch_loss, batch_mean, batch_scale = _batch_winner_loss_gradient(
                 means[indices], scales[indices], selected_winners, self.quadrature_order)
-            losses.extend(batch_loss)
-            mean_gradient[indices] = batch_mean
-            if self.heteroscedastic:
-                # Race centering's adjoint precedes the bounded tanh link's derivative.
-                scale_gradient[indices] = batch_scale-batch_scale.mean(axis=1, keepdims=True)
+            if sample_weight is None:
+                losses.extend(batch_loss)
+                mean_gradient[indices] = batch_mean
+                if self.heteroscedastic:
+                    # Race centering's adjoint precedes the bounded tanh link's derivative.
+                    scale_gradient[indices] = batch_scale-batch_scale.mean(axis=1, keepdims=True)
+                total_weight += len(batch_loss)
+            else:
+                batch_weights = sample_weight[indices].mean(axis=1)
+                losses.extend(batch_loss * batch_weights)
+                mean_gradient[indices] = batch_mean * batch_weights[:, None]
+                if self.heteroscedastic:
+                    scale_gradient[indices] = (batch_scale-batch_scale.mean(axis=1, keepdims=True)) * batch_weights[:, None]
+                total_weight += float(np.sum(batch_weights))
+        if total_weight <= 0.0:
+            raise ValueError("Total race weight must be positive")
         gradient = np.empty_like(parameters)
-        gradient[:dimension] = x.T @ mean_gradient / len(groups) + self.l2*parameters[:dimension]
+        gradient[:dimension] = x.T @ mean_gradient / total_weight + self.l2*parameters[:dimension]
         if self.heteroscedastic:
             scale_gradient *= 1-np.tanh((x @ parameters[dimension:])/3)**2
-            gradient[dimension:] = x.T @ scale_gradient / len(groups) + self.scale_l2*parameters[dimension:]
-        value = float(np.mean(losses) + self.l2*np.sum(parameters[:dimension]**2)/2
+            gradient[dimension:] = x.T @ scale_gradient / total_weight + self.scale_l2*parameters[dimension:]
+        value = float(np.sum(losses) / total_weight + self.l2*np.sum(parameters[:dimension]**2)/2
                       + self.scale_l2*np.sum(parameters[dimension:]**2)/2)
         return value, gradient
 
@@ -599,9 +622,10 @@ class GaussianRaceProbit:
 
 
 def fit_probit(train, feature_schema, parameters=None, *, progress_callback=None,
-               cache_dir=None, training_context=None):
+               cache_dir=None, training_context=None, sample_weight=None):
     """Parent dispatch for model kind gaussian_probit; numeric predictors only."""
     if training_context is not None:
         training_context = dict(training_context, probit_feature_schema=feature_schema.contract())
     return GaussianRaceProbit(tuple(feature_schema.numeric), **dict(parameters or {})).fit(
-        train, progress_callback=progress_callback, cache_dir=cache_dir, training_context=training_context)
+        train, progress_callback=progress_callback, cache_dir=cache_dir,
+        training_context=training_context, sample_weight=sample_weight)

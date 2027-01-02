@@ -21,9 +21,18 @@ import scipy
 import sklearn
 
 from .feature_sets import FeatureSchema
-from .modeling import MarketBlend, RaceProbabilityModel, TemperatureCalibrator, normalize_by_race
+from .modeling import (
+    MarketBlend,
+    RaceProbabilityModel,
+    TemperatureCalibrator,
+    compute_exponential_time_decay_weights,
+    fit_calibrator,
+    fit_market_blend,
+    normalize_by_race,
+)
 from .prediction_store import PredictionArtifact, PredictionStore, frame_fingerprint, prediction_key
 from .probabilistic_adapters import distribution_to_win, distribution_to_joint, ranking_scores_to_probabilities, win_to_joint
+from .research_models import apply_stage2_blend, fit_stage2_blend
 from .research_pooling import ForwardSimplexPool, validate_selection
 
 
@@ -204,6 +213,10 @@ class PipelineGraph:
                     raise ValueError("Pass-through/calibration cannot change contracts")
                 if node.kind == "market_blend" and (parents[0].output.market or not node.output.market or node.output.kind != "win_probability"):
                     raise ValueError("Market blend requires fundamental input and declared market output")
+                if node.kind == "market_blend":
+                    blend_kind = node.parameters.get("kind", "market_softmax")
+                    if blend_kind not in {"market_softmax", "multi_market_softmax", "linear_market_offset", "gbdt_market_offset"}:
+                        raise ValueError(f"Unsupported market_blend kind: {blend_kind}")
             elif node.kind == "race_normalize":
                 if len(parents) != 1 or parents[0].output.kind not in {"ranking_score", "win_probability"} or node.output.kind != "win_probability":
                     raise ValueError("Race normalization requires rank/probability input")
@@ -287,7 +300,7 @@ class FittedGraphNode:
                 availability = node.parameters.get("availability_column")
                 if availability and not frame[availability].fillna(False).all():
                     raise ValueError("Market quote unavailable at prediction cutoff")
-                values = self.state.transform(outputs[0], market, frame["race_id"])
+                values = apply_stage2_blend(self.state, outputs[0], market, frame)
             elif node.kind == "race_normalize":
                 if self.parents[0].spec.output.kind == "ranking_score":
                     if self.state is None:
@@ -388,7 +401,8 @@ def _schema_subset(schema, columns):
 
 def fit_pipeline_graph(graph, frame, *, feature_schema, seed=42, estimator_factories=None,
                        prediction_store: PredictionStore | None = None,
-                       selection_source_context=None, selection_artifact_dir=None):
+                       selection_source_context=None, selection_artifact_dir=None,
+                       time_decay_half_life_days: float | None = None):
     graph = PipelineGraph.from_dict(graph).validate()
     frame = frame.copy()
     if "target_probability" not in frame and "target_win" in frame:
@@ -513,9 +527,12 @@ def fit_pipeline_graph(graph, frame, *, feature_schema, seed=42, estimator_facto
         node = nodes[key]
         fingerprint = frame_fingerprint(data)
         # Identical compatible component nodes share fits, but downstream lineage stays explicit.
-        signature = prediction_key({"node": asdict(node) | {"node_id": ""}, "frame": fingerprint,
-                                    "schema": schema_dict, "seed": seed,
-                                    "factory_id": node.node_id if factories else None})
+        sig_payload = {"node": asdict(node) | {"node_id": ""}, "frame": fingerprint,
+                       "schema": schema_dict, "seed": seed,
+                       "factory_id": node.node_id if factories else None}
+        if time_decay_half_life_days is not None:
+            sig_payload["time_decay_half_life_days"] = float(time_decay_half_life_days)
+        signature = prediction_key(sig_payload)
         if signature in memo:
             return memo[signature]
         if node.kind == "learned_probability_pool" and node.parameters.get("selection_mode") == "nested_selection":
@@ -564,10 +581,14 @@ def fit_pipeline_graph(graph, frame, *, feature_schema, seed=42, estimator_facto
                         model_spec={"kind": kind, "parameters": model_parameters})
                 elif kind == "gaussian_probit":
                     from .performance_probit import fit_probit
-                    fitted.state = fit_probit(data, schema, model_parameters)
+                    weights = compute_exponential_time_decay_weights(data, time_decay_half_life_days)
+                    fit_kwargs = {"sample_weight": weights} if weights is not None else {}
+                    fitted.state = fit_probit(data, schema, model_parameters, **fit_kwargs)
                 elif node.output.kind == "win_probability":
+                    weights = compute_exponential_time_decay_weights(data, time_decay_half_life_days)
+                    fit_kwargs = {"sample_weight": weights} if weights is not None else {}
                     fitted.state = RaceProbabilityModel(kind=kind, parameters=model_parameters,
-                                                       random_state=seed, feature_schema=schema).fit(data)
+                                                       random_state=seed, feature_schema=schema).fit(data, **fit_kwargs)
                 elif node.output.kind in {"point_prediction", "ranking_score"}:
                     from .research_models import ResearchRegressor
                     label = node.output.target
@@ -600,7 +621,9 @@ def fit_pipeline_graph(graph, frame, *, feature_schema, seed=42, estimator_facto
                     parameters=dict(node.parameters.get("model_parameters", {})), feature_schema=schema,
                     random_state=seed).fit(meta)
             elif node.kind == "calibrate":
-                fitted.state = TemperatureCalibrator.fit(outputs[0], learning)
+                cal_kind = node.parameters.get("kind", "temperature")
+                cal_params = {k: v for k, v in node.parameters.items() if k != "kind"}
+                fitted.state = fit_calibrator(cal_kind, outputs[0], learning, cal_params)
             elif node.kind == "race_normalize":
                 fitted.state = TemperatureCalibrator.fit(
                     ranking_scores_to_probabilities(outputs[0], learning["race_id"]), learning)
@@ -610,8 +633,73 @@ def fit_pipeline_graph(graph, frame, *, feature_schema, seed=42, estimator_facto
                 availability = node.parameters.get("availability_column")
                 if availability and not learning[availability].fillna(False).all():
                     raise ValueError("Unavailable market quotes in blend training")
-                market = _validated_probabilities(learning[column].to_numpy(), learning)
-                fitted.state = MarketBlend.fit(outputs[0], market, learning)
+                _validated_probabilities(learning[column].to_numpy(), learning)
+                blend_kind = node.parameters.get("kind", "market_softmax")
+                blend_params = {
+                    k: v for k, v in node.parameters.items()
+                    if k not in {"kind", "market_column", "availability_column", "parameters"}
+                }
+                if isinstance(node.parameters.get("parameters"), dict):
+                    blend_params.update(node.parameters["parameters"])
+                if blend_kind in {"gbdt_market_offset", "linear_market_offset"}:
+                    learning_dates = pd.to_datetime(learning[graph.date_column]).dt.normalize()
+                    unique_learning_dates = np.sort(learning_dates.unique())
+                    all_dates = pd.to_datetime(data[graph.date_column]).dt.normalize()
+                    if len(unique_learning_dates) >= 2:
+                        cal_idx = max(1, int(np.floor(len(unique_learning_dates) * 0.7)))
+                        cal_start = unique_learning_dates[cal_idx]
+                        cal_mask = (learning_dates >= cal_start).to_numpy()
+                        offset_cal = learning.loc[cal_mask].copy()
+                        offset_cal_fund = outputs[0][cal_mask]
+                        offset_train = data.loc[all_dates < cal_start].copy()
+                    elif (all_dates < unique_learning_dates[0]).any():
+                        offset_train = data.loc[all_dates < unique_learning_dates[0]].copy()
+                        offset_cal = learning
+                        offset_cal_fund = outputs[0]
+                    else:
+                        unique_races = pd.unique(learning["race_id"])
+                        if len(unique_races) >= 2:
+                            split_at = max(1, int(np.floor(len(unique_races) * 0.7)))
+                            train_races = set(unique_races[:split_at])
+                            cal_mask = ~learning["race_id"].isin(train_races).to_numpy()
+                            offset_train = learning.loc[~cal_mask].copy()
+                            offset_cal = learning.loc[cal_mask].copy()
+                            offset_cal_fund = outputs[0][cal_mask]
+                        else:
+                            offset_train = learning
+                            offset_cal = learning
+                            offset_cal_fund = outputs[0]
+                    if availability and not offset_train[availability].fillna(False).all():
+                        raise ValueError("Unavailable market quotes in offset blend training")
+                    _validated_probabilities(offset_train[column].to_numpy(), offset_train)
+                    offset_weights = compute_exponential_time_decay_weights(offset_train, time_decay_half_life_days)
+                    fitted.state = fit_stage2_blend(
+                        blend_kind,
+                        train_frame=offset_train,
+                        calibration_frame=offset_cal,
+                        fundamental_cal_probs=offset_cal_fund,
+                        feature_schema=feature_schema,
+                        parameters=blend_params,
+                        sample_weight=offset_weights,
+                        seed=seed,
+                        market_column=column,
+                    )
+                else:
+                    fitted.state = fit_stage2_blend(
+                        blend_kind,
+                        train_frame=learning,
+                        calibration_frame=learning,
+                        fundamental_cal_probs=outputs[0],
+                        feature_schema=feature_schema,
+                        parameters=blend_params,
+                        seed=seed,
+                        market_column=column,
+                    )
+                fit_record["blend_kind"] = blend_kind
+                fit_record["blend_fundamental_weight"] = getattr(fitted.state, "fundamental_weight", None)
+                fit_record["blend_market_weight"] = getattr(fitted.state, "market_weight", None)
+                fit_record["blend_residual_weight"] = getattr(fitted.state, "residual_weight", None)
+                fit_record["blend_place_market_weight"] = getattr(fitted.state, "place_market_weight", None)
         if fit_record is not None:
             actual_schema = getattr(fitted.state, "feature_schema", None)
             if actual_schema is not None:
@@ -678,6 +766,8 @@ def fit_pipeline_graph(graph, frame, *, feature_schema, seed=42, estimator_facto
                         selection_cutoff=selection_artifact.payload["selection_cutoff"],
                         selection_contract_sha256=selection_artifact.payload["protocol_sha256"],
                         selected_candidate_id=selection_artifact.payload["selected_candidate_id"])
+                if time_decay_half_life_days is not None:
+                    metadata["time_decay_half_life_days"] = float(time_decay_half_life_days)
                 cache_key = prediction_key(metadata)
                 # Custom factory identity cannot be inferred from a callable; disable persistent reuse.
                 artifact = prediction_store.get(cache_key, row_keys) if prediction_store and not factories else None
@@ -753,7 +843,8 @@ def _position_ranges(positions):
 
 def fit_graph(graph, train, calibration, feature_schema, seed=42, *, model_spec=None,
               estimator_factories=None, prediction_store=None,
-              selection_source_context=None, selection_artifact_dir=None):
+              selection_source_context=None, selection_artifact_dir=None,
+              time_decay_half_life_days: float | None = None):
     """Schema3 dispatch. Final refits use train+calibration; scoring stays separate.
 
     tune_node_id (or legacy primary_node_id) binds outer model.parameters.
@@ -798,4 +889,5 @@ def fit_graph(graph, train, calibration, feature_schema, seed=42, *, model_spec=
     return fit_pipeline_graph(graph, frame, feature_schema=feature_schema, seed=seed,
         estimator_factories=estimator_factories, prediction_store=prediction_store,
         selection_source_context=selection_source_context,
-        selection_artifact_dir=selection_artifact_dir)
+        selection_artifact_dir=selection_artifact_dir,
+        time_decay_half_life_days=time_decay_half_life_days)
