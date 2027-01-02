@@ -218,6 +218,7 @@ def _catalog(features, event_columns, speed_columns, *, target_only=()):
         "actual_weight": {"actual_weight", "carried_weight_rank", "carried_weight_change", "carried_weight_change_rank", "poly_weight_change_distance"},
         "declared_weight": {"declared_weight", "body_weight_rank", "body_weight_change", "body_weight_change_pct", "weight_change_per_day", "poly_weight_change_distance"},
         "distance": {"distance", "distance_change", "distance_band_starts", "distance_band_win_rate", "distance_band_top3_rate", "distance_experience_rank", "eb_draw_course_dist_win_rate"},
+        "venue": {"venue_starts", "venue_win_rate", "draw_bias_starts", "draw_bias_win_rate", "draw_bias_top3_rate", "eb_draw_course_dist_win_rate"},
         "course": {"course_starts", "course_win_rate", "eb_draw_course_dist_win_rate"},
         "surface": {"surface_starts", "surface_win_rate", "eb_draw_course_dist_win_rate"},
         "horse_rating": rating_current_deps,
@@ -235,6 +236,10 @@ def _catalog(features, event_columns, speed_columns, *, target_only=()):
         tainted.update(column for column in columns if column.startswith("poly_") and name in column)
         if name == "distance":
             tainted.update(column for column in columns if "same_distance" in column)
+        elif name == "venue":
+            tainted.update(column for column in columns if "same_venue" in column)
+        elif name == "surface":
+            tainted.update(column for column in columns if "same_surface" in column)
     columns -= tainted
     catalog = {}
     speed = speed_feature_catalog()

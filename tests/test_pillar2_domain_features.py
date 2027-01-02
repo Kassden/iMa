@@ -330,6 +330,152 @@ class Pillar2PaceAndEmpiricalBayesTests(unittest.TestCase):
         self.assertTrue(np.allclose(r2_strict["eb_draw_course_dist_win_rate"], 1.0 / 12.0))
         self.assertTrue(np.allclose(r2_strict["eb_jockey_trainer_synergy"], 0.0))
 
+    def test_same_horse_same_day_strict_before_meeting_invariance_all_pillar2_columns(self) -> None:
+        # Build prior meetings + two races (Race 1 & Race 8) on 2025-02-01 where H1 runs in BOTH.
+        prior_dates = ("2025-01-11", "2025-01-18", "2025-01-25")
+        horses_all = ("H1", "H2", "H3", "H4", "H5", "H6", "H7")
+
+        def _make_corpus(*, mutate_race1: bool) -> pd.DataFrame:
+            rows: list[dict] = []
+            # 3 prior meetings so H1..H4 have non-NaN prior pace, late gain, gear, and jockey EB histories.
+            for m_idx, d in enumerate(prior_dates):
+                win_h = horses_all[m_idx % 2]
+                order = [win_h] + [h for h in horses_all[:4] if h != win_h]
+                for h_no, hid in enumerate(horses_all[:4], start=1):
+                    fin = order.index(hid) + 1
+                    rows.append({
+                        "date": d,
+                        "race_id": f"prior_r{m_idx + 1}",
+                        "race_no": 1,
+                        "horse_id": hid,
+                        "horse_no": h_no,
+                        "result": fin,
+                        "distance": 1200,
+                        "venue": "ST",
+                        "course": 'TURF - "A" Course',
+                        "going": "GOOD",
+                        "race_class": "Class 3",
+                        "win_odds": 2.0 + fin,
+                        "finish_time": f"1:09.{10 + fin * 10:02d}",
+                        "lengths_behind": "---" if fin == 1 else str(fin - 1),
+                        "running_position": f"{h_no} {h_no} {fin}",
+                        "actual_weight": 120 + h_no,
+                        "declared_weight": 1080 + 10 * h_no,
+                        "draw": h_no,
+                        "horse_rating": 65 + 3 * h_no,
+                        "gear": "--" if m_idx == 0 else "TT",
+                        "jockey_id": "J_TOP" if hid == win_h else ("J_WEAK" if hid == "H1" else "J_MID"),
+                        "trainer_id": "T_ALPHA" if h_no <= 2 else "T_BETA",
+                        "source": "official:hkjc-results",
+                    })
+
+            # 2025-02-01 Race 1: H1 runs alongside H2, H3, H4. Mutate Race 1 outcomes/jockey/gear/running_position!
+            r1_horses = ("H1", "H2", "H3", "H4")
+            r1_results = (4, 1, 2, 3) if mutate_race1 else (1, 2, 3, 4)
+            r1_runpos = (
+                ("4 4 4", "1 1 1", "2 2 2", "3 3 3")
+                if mutate_race1
+                else ("1 4 1", "2 2 2", "3 3 3", "4 1 4")
+            )
+            r1_h1_jockey = "J_TOP" if mutate_race1 else "J_WEAK"
+            r1_h1_gear = "B1/CP1" if mutate_race1 else "--"
+            for h_no, (hid, fin, rp) in enumerate(zip(r1_horses, r1_results, r1_runpos), start=1):
+                rows.append({
+                    "date": "2025-02-01",
+                    "race_id": "same_day_r1",
+                    "race_no": 1,
+                    "horse_id": hid,
+                    "horse_no": h_no,
+                    "result": fin,
+                    "distance": 1200,
+                    "venue": "ST",
+                    "course": 'TURF - "A" Course',
+                    "going": "GOOD",
+                    "race_class": "Class 3",
+                    "win_odds": 2.0 + fin,
+                    "finish_time": f"1:09.{10 + fin * 10:02d}",
+                    "lengths_behind": "---" if fin == 1 else str(fin - 1),
+                    "running_position": rp,
+                    "actual_weight": 120 + h_no,
+                    "declared_weight": 1080 + 10 * h_no,
+                    "draw": h_no,
+                    "horse_rating": 70 + h_no,
+                    "gear": r1_h1_gear if hid == "H1" else "TT",
+                    "jockey_id": r1_h1_jockey if hid == "H1" else "J_MID",
+                    "trainer_id": "T_ALPHA" if h_no <= 2 else "T_BETA",
+                    "source": "official:hkjc-results",
+                })
+
+            # 2025-02-01 Race 8: H1 runs AGAIN on the exact same meeting date against H5, H6, H7!
+            r8_horses = ("H1", "H5", "H6", "H7")
+            for h_no, hid in enumerate(r8_horses, start=1):
+                rows.append({
+                    "date": "2025-02-01",
+                    "race_id": "same_day_r8",
+                    "race_no": 8,
+                    "horse_id": hid,
+                    "horse_no": h_no,
+                    "result": h_no,
+                    "distance": 1200,
+                    "venue": "ST",
+                    "course": 'TURF - "A" Course',
+                    "going": "GOOD",
+                    "race_class": "Class 3",
+                    "win_odds": 2.5 + h_no,
+                    "finish_time": f"1:09.{15 + h_no * 10:02d}",
+                    "lengths_behind": "---" if h_no == 1 else str(h_no - 1),
+                    "running_position": f"{h_no} {h_no} {h_no}",
+                    "actual_weight": 122 + h_no,
+                    "declared_weight": 1090 + 5 * h_no,
+                    "draw": h_no,
+                    "horse_rating": 72 + h_no,
+                    "gear": "B/TT" if hid == "H1" else "--",
+                    "jockey_id": "J_MID" if hid == "H1" else "J_TOP",
+                    "trainer_id": "T_ALPHA",
+                    "source": "official:hkjc-results",
+                })
+            return pd.DataFrame(rows)
+
+        base_raw = _make_corpus(mutate_race1=False)
+        mut_raw = _make_corpus(mutate_race1=True)
+
+        check_cols = [*DOMAIN_V3_NUMERIC_FEATURES, "avg_late_position_gain_3"]
+
+        def _assert_r8_zero_diff(df_a: pd.DataFrame, df_b: pd.DataFrame, label: str) -> None:
+            left = df_a.loc[df_a["race_id"] == "same_day_r8"].sort_values("horse_id").reset_index(drop=True)
+            right = df_b.loc[df_b["race_id"] == "same_day_r8"].sort_values("horse_id").reset_index(drop=True)
+            for col in check_cols:
+                a = pd.to_numeric(left[col], errors="coerce").to_numpy(dtype=float)
+                b = pd.to_numeric(right[col], errors="coerce").to_numpy(dtype=float)
+                np.testing.assert_array_equal(np.isnan(a), np.isnan(b), err_msg=f"{label}: NaN mismatch in {col}")
+                finite = ~np.isnan(a)
+                if finite.any():
+                    self.assertEqual(float(np.max(np.abs(a[finite] - b[finite]))), 0.0, f"{label}: leak in {col}")
+
+        # 1) prepare_rich_runner_dataset(strict_before_meeting=True)
+        prep_base = prepare_rich_runner_dataset(base_raw, strict_before_meeting=True)
+        prep_mut = prepare_rich_runner_dataset(mut_raw, strict_before_meeting=True)
+        _assert_r8_zero_diff(prep_base, prep_mut, "prepare_rich_runner_dataset")
+
+        # 2) enrich_domain_features_from_frame(strict_before_meeting=True) directly on raw frames
+        enr_raw_base = enrich_domain_features_from_frame(base_raw, strict_before_meeting=True)
+        enr_raw_mut = enrich_domain_features_from_frame(mut_raw, strict_before_meeting=True)
+        _assert_r8_zero_diff(enr_raw_base, enr_raw_mut, "enrich_domain_features_from_frame(raw)")
+
+        # 3) enrich_domain_features_from_frame(strict_before_meeting=True) via last_position_sec1 fallback
+        #    even starting from non-strict upstream features where Race 8's last_position_sec1 / avg_late_position_gain_3
+        #    differ between base and mutated Race 1!
+        non_strict_base = prepare_rich_runner_dataset(base_raw, strict_before_meeting=False)
+        non_strict_mut = prepare_rich_runner_dataset(mut_raw, strict_before_meeting=False)
+        drop_raw = ["running_position", "position_sec1_raw", "late_gain_raw"]
+        enr_fb_base = enrich_domain_features_from_frame(
+            non_strict_base.drop(columns=drop_raw), strict_before_meeting=True
+        )
+        enr_fb_mut = enrich_domain_features_from_frame(
+            non_strict_mut.drop(columns=drop_raw), strict_before_meeting=True
+        )
+        _assert_r8_zero_diff(enr_fb_base, enr_fb_mut, "enrich_domain_features_from_frame(last_position_sec1 fallback)")
+
 
 class Pillar2SectionalsAndStewardNLPTests(unittest.TestCase):
     def test_steward_nlp_classifier_precision_and_negation(self) -> None:
@@ -610,10 +756,21 @@ class Pillar2RegistryAdversarialLeakageTests(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, eligible)
 
-        # Target-only taint propagation for draw, distance, horse_rating, and gear.
+        # Target-only taint propagation for draw, distance, venue, horse_rating, and gear.
         taint_checks = {
             "draw": {"draw", "draw_bias_win_rate", "eb_draw_course_dist_win_rate", "poly_draw_sq"},
             "distance": {"distance", "distance_change", "eb_draw_course_dist_win_rate", "poly_distance_sq"},
+            "venue": {
+                "eb_draw_course_dist_win_rate",
+                "venue_starts",
+                "venue_win_rate",
+                "draw_bias_starts",
+                "draw_bias_win_rate",
+                "draw_bias_top3_rate",
+                "past_race_speed_same_venue_mean_mps",
+                "workout_speed_same_venue_mean_mps",
+                "trial_speed_same_venue_mean_mps",
+            },
             "horse_rating": {
                 "horse_rating", "rating_change", "rating_rank", "rating_vs_race_mean",
                 "poly_rating_sq", "poly_rating_prior_win", "poly_rating_recent_speed",
@@ -635,6 +792,8 @@ class Pillar2RegistryAdversarialLeakageTests(unittest.TestCase):
                 self.assertFalse(leaked, f"Tainted {tainted_col} leaked into {leaked}")
                 if tainted_col == "gear":
                     self.assertNotIn("horse_gear", m_taint["eligible_categorical_predictors"])
+                if tainted_col == "venue":
+                    self.assertNotIn("venue", m_taint["eligible_categorical_predictors"])
 
 
 if __name__ == "__main__":

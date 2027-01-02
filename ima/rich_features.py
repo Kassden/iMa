@@ -302,6 +302,10 @@ def _asof_jockey_eb_for_prev_jockey(
     Guarantees 0.0 upgrade when the same jockey is retained and zero future leakage.
     """
     prev_jockey = frame.groupby("horse_id", sort=False)["jockey_key"].shift(1)
+    if strict_before_meeting:
+        prev_jockey = prev_jockey.groupby(
+            [frame["horse_id"], frame["date"]], dropna=False, sort=False
+        ).transform(lambda values: values.iloc[0])
     race = frame[["jockey_key", "race_id", "date", "race_no", "target_win"]].groupby(
         ["jockey_key", "race_id"], dropna=False, as_index=False
     ).agg(
@@ -465,6 +469,10 @@ def enrich_domain_features_from_frame(
         ]
     if "avg_late_position_gain_3" not in work and "late_gain_raw" in work:
         work["avg_late_position_gain_3"] = _rolling_shift(work, "late_gain_raw", 3)
+    if strict_before_meeting and "avg_late_position_gain_3" in work:
+        work["avg_late_position_gain_3"] = work.groupby(
+            ["horse_id", "date"], dropna=False, sort=False
+        )["avg_late_position_gain_3"].transform(lambda values: values.iloc[0])
 
     if "position_sec1_raw" in work:
         sec1 = pd.to_numeric(work["position_sec1_raw"], errors="coerce")
@@ -489,6 +497,9 @@ def enrich_domain_features_from_frame(
         work["prior_front_runner_rate_5"] = work.groupby("horse_id", sort=False)["_prior_fr_1"].transform(
             lambda values: values.rolling(5, min_periods=1).mean()
         )
+        if strict_before_meeting:
+            for col in ("prior_early_pos_frac_3", "prior_front_runner_rate_5"):
+                work[col] = work.groupby(["horse_id", "date"], dropna=False, sort=False)[col].transform(lambda values: values.iloc[0])
     else:
         work["prior_early_pos_frac_3"] = np.nan
         work["prior_front_runner_rate_5"] = np.nan
@@ -910,6 +921,10 @@ def prepare_rich_runner_dataset(
     )
     frame["avg_lengths_behind_3"] = _rolling_shift(frame, "lengths_raw", 3)
     frame["avg_late_position_gain_3"] = _rolling_shift(frame, "late_gain_raw", 3)
+    if strict_before_meeting:
+        frame["avg_late_position_gain_3"] = frame.groupby(
+            ["horse_id", "date"], dropna=False, sort=False
+        )["avg_late_position_gain_3"].transform(lambda values: values.iloc[0])
     frame["distance_change"] = frame["distance"] - frame["last_distance"]
     frame["carried_weight_change"] = frame["actual_weight"] - frame["last_carried_weight"]
     frame["body_weight_change"] = frame["declared_weight"] - frame["last_body_weight"]
