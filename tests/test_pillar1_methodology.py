@@ -905,6 +905,16 @@ class PlannerExamplesLedgerAndPruningTests(unittest.TestCase):
                 with self.assertRaises(ValidationError):
                     CalibrationSpec(kind=kind, parameters=params)
 
+    def test_market_softmax_accepts_legacy_weight_for_campaign_replay(self) -> None:
+        from pydantic import ValidationError
+        from ima.research_specs import BlendSpec
+
+        spec = BlendSpec(kind="market_softmax", parameters={"weight": 0.7})
+        self.assertEqual(spec.parameters, {"weight": 0.7})
+        for bad in ({"weight": -0.1}, {"weight": 1.5}, {"weight": True}, {"bogus": 0.5}):
+            with self.assertRaises(ValidationError):
+                BlendSpec(kind="market_softmax", parameters=bad)
+
 
 if __name__ == "__main__":
     unittest.main()

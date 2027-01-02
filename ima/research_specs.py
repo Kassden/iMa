@@ -156,6 +156,7 @@ BLEND_PARAMETER_CONTRACTS: dict[str, dict[str, str]] = {
         "max_weight": "number greater than 0 and at most 20",
         "fundamental_weight": "number from 0 through 20",
         "market_weight": "number from 0 through 20",
+        "weight": "legacy market_softmax weight parameter in [0, 1] preserved for historical campaign replay",
     },
     "multi_market_softmax": {
         "l2": "number from 0 through 100",
@@ -807,6 +808,7 @@ def _validate_blend_parameters(blend_kind: str, parameters: dict[str, Any]) -> N
         number("max_weight", 0.0, 20.0, inclusive_lower=False)
         number("fundamental_weight", 0.0, 20.0, inclusive_lower=True)
         number("market_weight", 0.0, 20.0, inclusive_lower=True)
+        number("weight", 0.0, 1.0, inclusive_lower=True)
     elif blend_kind == "multi_market_softmax":
         number("l2", 0.0, 100.0, inclusive_lower=True)
         number("max_weight", 0.0, 20.0, inclusive_lower=False)
